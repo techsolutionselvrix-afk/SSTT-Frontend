@@ -1,0 +1,453 @@
+@media (prefers-reduced-motion: no-preference) {
+  #root:empty {
+    min-height: 100dvh;
+    background: #030b17;
+  }
+}
+
+/* The Royal Awakening. Percentages scale with --royal-time (3 s maximum).
+   The inactive base state leaves the portal usable if CSS animations are disabled. */
+.intro,
+.intro:hover {
+  --champagne: #ffdfa0;
+  --emblem: min(94vw, 74vh, 680px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  z-index: 10;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: #f2d99d;
+  background: transparent;
+  overflow: hidden;
+  isolation: isolate;
+  visibility: hidden;
+  animation: royal-curtain var(--royal-time) linear both;
+}
+.intro:focus-visible {
+  outline: none;
+}
+.intro:focus-visible .royal-skip {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+.intro .royal-scene,
+.royal-dust,
+.royal-aura,
+.royal-plate,
+.royal-sheen {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.intro .royal-scene {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse 55% 95% at 50% -15%, #23405b52, transparent 84%),
+    radial-gradient(ellipse closest-side, #132842, #09192e 80%, transparent 150%), #030b17;
+}
+.royal-skip {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  border-radius: 22px;
+  background: #08152799;
+  animation: royal-skip var(--royal-time) linear both;
+}
+.royal-skip svg {
+  width: 15px;
+  height: 15px;
+}
+@keyframes royal-skip {
+  0%,
+  74% {
+    opacity: 0.8;
+  }
+  84%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 0–500 ms. Soft backlight, floating motes and a point of light. */
+.royal-aura {
+  background: radial-gradient(ellipse closest-side, #ffdc8e38, #d6a25710 48%, transparent 96%);
+  animation: royal-breathe var(--royal-time) ease-in-out both;
+}
+@keyframes royal-breathe {
+  0% {
+    opacity: 0.18;
+    transform: scale(0.35);
+  }
+  16.667% {
+    opacity: 0.62;
+    transform: scale(0.7);
+  }
+  43.333% {
+    opacity: 1;
+    transform: scale(0.52);
+  }
+  65%,
+  100% {
+    opacity: 0.58;
+    transform: scale(1);
+  }
+}
+.royal-dust i {
+  position: absolute;
+  background: var(--champagne);
+  border-radius: 50%;
+  box-shadow: 0 0 5px 1px #fcbe5e6e;
+  animation: royal-float var(--royal-time) linear both;
+}
+.royal-dust i:nth-child(9n + 1) {
+  background: #edbc6933;
+  box-shadow: 0 0 5px 3px #ffc76818;
+}
+@keyframes royal-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  16%,
+  51% {
+    opacity: var(--spark);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), var(--rise), 0);
+  }
+}
+.royal-flare,
+.royal-crown {
+  position: absolute;
+  width: min(46vw, 370px);
+  aspect-ratio: 1;
+  background: radial-gradient(
+    closest-side,
+    #fff9de 0%,
+    #ffe4a6 2%,
+    #f3b85366 7%,
+    #fcc4671a 26%,
+    transparent 90%
+  );
+  animation: royal-focus var(--royal-time) ease-in-out both;
+}
+.royal-flare:before,
+.royal-flare:after,
+.royal-crown:before,
+.royal-crown:after {
+  content: '';
+  position: absolute;
+  inset: 49% 0;
+  background: radial-gradient(ellipse closest-side, #fffdf5 3%, #ffdd91 17%, #ffc0664d 58%, transparent);
+}
+.royal-flare:after,
+.royal-crown:after {
+  transform: rotate(90deg) scaleX(0.33);
+}
+@keyframes royal-focus {
+  0% {
+    opacity: 0;
+    transform: scale(0.03);
+  }
+  16.667% {
+    opacity: 0.86;
+    transform: scale(0.38);
+  }
+  32% {
+    opacity: 0.62;
+    transform: scale(0.22);
+  }
+  43.333% {
+    opacity: 1;
+    transform: scale(0.84);
+  }
+  51%,
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+/* 500–1300 ms. Two tapered bundles meet at the centre. */
+.intro .royal-streams {
+  position: absolute;
+  width: 100%;
+  height: min(90vh, 84vw);
+  overflow: visible;
+  animation: royal-weave var(--royal-time) ease-out both;
+}
+@media (max-width: 700px) {
+  .royal-thread {
+    stroke-width: 1.8;
+  }
+  .royal-tip:last-child {
+    stroke-width: 4;
+  }
+}
+.royal-thread {
+  stroke-dasharray: 100 110;
+  animation: royal-draw var(--royal-time) cubic-bezier(0.24, 0.54, 0.58, 0.98) both;
+}
+.royal-tip {
+  stroke-dasharray: 0.5 109.5;
+  animation: royal-lead var(--royal-time) cubic-bezier(0.24, 0.54, 0.58, 0.98) both;
+}
+@keyframes royal-draw {
+  0%,
+  16.667% {
+    stroke-dashoffset: 100;
+  }
+  43.333% {
+    stroke-dashoffset: 0;
+  }
+  59%,
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes royal-lead {
+  0%,
+  16.667% {
+    stroke-dashoffset: 0.5;
+  }
+  43.333% {
+    stroke-dashoffset: -99.5;
+  }
+  46%,
+  100% {
+    stroke-dashoffset: -101;
+  }
+}
+@keyframes royal-weave {
+  0%,
+  16.667% {
+    opacity: 0;
+    transform: scaleY(1.12);
+  }
+  23% {
+    opacity: 1;
+  }
+  43.333% {
+    opacity: 0.95;
+    transform: scaleY(0.84);
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.23);
+  }
+}
+
+/* 1300–2200 ms. The portrait stays square. Only the lighting layers move across it. */
+.royal-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--emblem);
+  aspect-ratio: 1;
+  animation: royal-depth var(--royal-time) cubic-bezier(0.25, 0.75, 0.25, 1) both;
+}
+.intro .royal-halo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: royal-corona var(--royal-time) cubic-bezier(0.18, 0.62, 0.28, 1) both;
+}
+@keyframes royal-corona {
+  0%,
+  39% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  53% {
+    opacity: 0.76;
+  }
+  66% {
+    transform: scale(1);
+    opacity: 0.64;
+  }
+  74% {
+    transform: scale(1.01);
+    opacity: 0.56;
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+}
+.royal-mark {
+  display: block;
+  position: absolute;
+  inset: 3%;
+  mask-image: radial-gradient(circle closest-side, black 68%, transparent 100%);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  animation: royal-unveil var(--royal-time) cubic-bezier(0.42, 0.08, 0.32, 1) both;
+}
+.royal-plate {
+  mask-image: radial-gradient(ellipse 50% 45% at 50% 50%, black 90%, transparent 100%);
+}
+.royal-plate img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.royal-sheen {
+  overflow: hidden;
+  mask-image: url('../assets/sstt.jpeg');
+  mask-mode: luminance;
+  mask-size: 100% 100%;
+}
+.royal-sheen:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    108deg,
+    transparent 34%,
+    #fff1bd44 45%,
+    #fffdf4e0 50%,
+    #ffedb456 54%,
+    transparent 64%
+  );
+  animation: royal-polish var(--royal-time) ease-in-out both;
+}
+.royal-crown {
+  width: 24%;
+  top: 28.7%;
+  left: 50%;
+  animation-name: royal-glint;
+}
+.royal-crown:after {
+  transform: rotate(90deg) scaleX(0.65);
+}
+@keyframes royal-unveil {
+  0%,
+  43.333% {
+    mask-size: 0% 0%;
+    opacity: 0;
+  }
+  48% {
+    opacity: 1;
+  }
+  61%,
+  100% {
+    mask-size: 145% 145%;
+    opacity: 1;
+  }
+}
+@keyframes royal-polish {
+  0%,
+  52% {
+    transform: translateX(-78%);
+  }
+  71%,
+  100% {
+    transform: translateX(78%);
+  }
+}
+@keyframes royal-glint {
+  0%,
+  59%,
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  64% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes royal-depth {
+  0%,
+  43.333% {
+    transform: perspective(1100px) translateZ(-135px);
+  }
+  57%,
+  73.333% {
+    transform: none;
+    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+  82%,
+  100% {
+    transform: perspective(1100px) translateZ(190px);
+    opacity: 0;
+  }
+}
+
+/* 2200–3000 ms. Open a feathered aperture through to the already rendered route. */
+@keyframes royal-curtain {
+  0%,
+  73.333% {
+    visibility: visible;
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+@supports (mask-composite: exclude) {
+  .royal-scene {
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-mode: alpha;
+    mask-composite: exclude;
+    animation: royal-aperture var(--royal-time) cubic-bezier(0.42, 0.12, 0.42, 0.98) both;
+  }
+  @keyframes royal-aperture {
+    /* Defer full-screen compositing until the exit. */
+    0%,
+    80% {
+      mask-image: none;
+    }
+    81%,
+    100% {
+      mask-image:
+        radial-gradient(circle closest-side, #000 33%, transparent 100%), linear-gradient(#000, #000);
+    }
+    0%,
+    81% {
+      mask-size:
+        0 0,
+        100% 100%;
+    }
+    98%,
+    100% {
+      mask-size:
+        245vmax 245vmax,
+        100% 100%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro,
+  .intro:hover {
+    display: none;
+  }
+}

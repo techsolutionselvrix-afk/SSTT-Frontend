@@ -1,0 +1,49 @@
+﻿# Installed packages, production output and local test artifacts
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.vite/
+*.tsbuildinfo
+*.log
+*.local
+
+# Local configuration, keys and credentials
+.env*
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.kdbx
+.aws/
+.ssh/
+secrets/
+credentials*.json
+*service-account*.json
+
+# Client originals and local exports
+references/
+reference/
+*.pdf
+*.doc
+*.docx
+*.xlsx
+*.csv
+*.zip
+*.html
+!/index.html
+WhatsApp Image*
+
+# Editor, OS and assistant state
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.codex/
+.agents/
+
