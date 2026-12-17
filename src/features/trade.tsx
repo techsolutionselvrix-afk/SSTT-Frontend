@@ -1,3 +1,5 @@
+import { RateHistory } from './RateHistory'
+import { additionalNotes } from '../domain/addons'
 import { useEffect, useState, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -263,6 +265,19 @@ export function Slabs({ p }: { p: Product }) {
     </div>
   )
 }
+function ProductNote({ text, terms = false }: { text: string; terms?: boolean }) {
+  return (
+    <p>
+      {terms && (
+        <>
+          <b>Proposed settlement terms — demonstration only</b>
+          <br />
+        </>
+      )}
+      {text}
+    </p>
+  )
+}
 function ProductView({ p }: { p: Product }) {
   const [side, set] = useState<Side>('Buy')
   return (
@@ -287,7 +302,7 @@ function ProductView({ p }: { p: Product }) {
             </button>
           ))}
         </div>
-        <p>{p.note}</p>
+        <ProductNote text={p.note} />
       </section>
       <div className="two">
         <section>
@@ -308,6 +323,11 @@ function ProductView({ p }: { p: Product }) {
           <Slabs p={p} />
         </section>
       </div>
+      {additionalNotes[p.id] && (
+        <section>
+          <ProductNote text={additionalNotes[p.id]} terms />
+        </section>
+      )}
     </>
   )
 }
@@ -556,6 +576,7 @@ export function Detail({ id }: { id: string }) {
     [input, set] = useState(''),
     [modal, open] = useState(''),
     { run, error } = useTask()
+  const reference = useRef<HTMLSpanElement>(null)
   const o = d.orders.find((x) => x.id === id && (admin || x.client === c.id))
   if (!o) return <Empty>Request unavailable.</Empty>
   const { stage, token } = o,
@@ -584,11 +605,25 @@ export function Detail({ id }: { id: string }) {
         {token && (
           <div className="stack">
             <div className="line">
-              Sample reference · {token}
+              <span>
+                Sample reference · <span ref={reference}>{token}</span>
+              </span>
               <button
                 className="icon"
                 aria-label="Copy reference"
-                onClick={() => run(() => navigator.clipboard.writeText(token), 'Reference copied')}
+                onClick={() =>
+                  run(async () => {
+                    try {
+                      if (navigator.clipboard?.writeText) return await navigator.clipboard.writeText(token)
+                    } catch {
+                      // Permission denied. Keep the sample reference available for manual copying.
+                    }
+                    if (reference.current) window.getSelection()?.selectAllChildren(reference.current)
+                    throw new Error(
+                      'Automatic copying is unavailable. Select the sample reference and choose Copy.',
+                    )
+                  }, 'Reference copied')
+                }
               >
                 <Copy />
               </button>
@@ -747,9 +782,12 @@ export default function Trade() {
         <Empty>Product unavailable.</Empty>
       )
     ) : (
-      <section>
-        <Board />
-      </section>
+      <>
+        <RateHistory />
+        <section>
+          <Board />
+        </section>
+      </>
     )
   }
   if (id) return <Detail id={id} />

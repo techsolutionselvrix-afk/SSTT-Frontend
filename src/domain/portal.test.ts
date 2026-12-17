@@ -1,3 +1,5 @@
+import { practiceCode } from '../services/demoAuth'
+import { uuidV4 } from './uuid'
 import { expect, it } from 'vitest'
 import { seed } from './seed'
 import {
@@ -139,7 +141,7 @@ it('releases unused references once and guards ownership', async () => {
   const id = await a.orders.submit(order),
     token = d().orders[0].token
   await login('CL-102')
-  const pass = crypto.randomUUID()
+  const pass = uuidV4()
   await a.auth.password(pass, '')
   await a.auth.enter('CL-102', pass)
   await expect(a.orders.advance(id, 'Receipt', 'Sample')).rejects.toThrow()
@@ -220,13 +222,13 @@ it('handles group, client, account, edits, access, password, token duplicates an
     group: 'G2',
     account: d().parties.at(-1)!.id,
   }
-  await a.customers.save(c, crypto.randomUUID())
+  await a.customers.save(c, uuidV4(), practiceCode())
   await a.ledger.post(c.id, 500, 'SAMPLE1', 'Deposit')
   await a.ledger.post(c.id, -200, 'SAMPLE2', 'Withdrawal')
   expect(balance(d().entries, c.id)).toBe(300)
   await expect(a.ledger.post(c.id, -400, 'SAMPLE3', 'Withdrawal')).rejects.toThrow()
   await a.customers.save({ ...d().clients.at(-1)!, group: 'G1', rate: 'Unconfirmed' })
-  const resetPassword = crypto.randomUUID()
+  const resetPassword = uuidV4()
   await a.customers.reset(c.id, resetPassword)
   await a.customers.lock(c.id, 'lock')
   await expect(a.tokens.save({ ...d().tokens[5], id: 'COPY' })).rejects.toThrow()

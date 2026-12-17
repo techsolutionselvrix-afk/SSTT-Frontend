@@ -500,7 +500,7 @@ article {
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--enter-distance, 6px));
   }
 }
 .brand img,
@@ -1364,6 +1364,7 @@ footer {
     padding-block: var(--inset) calc(var(--inset) + env(safe-area-inset-bottom));
   }
   .login-page .login-credit > div {
+    --enter-distance: min(6px, var(--inset));
     gap: min(2px, var(--half-room));
   }
   header {
@@ -1640,5 +1641,205 @@ footer {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+.inventory details + details {
+  border-top: 1px solid var(--border);
+}
+.inventory summary small {
+  margin-top: 4px;
+}
+.inventory summary svg {
+  color: var(--ochre);
+}
+.pill.Reserved {
+  color: var(--ochre);
+  background: var(--cream);
+}
+.pill.Used,
+.pill.Consumed {
+  color: var(--blue);
+  background: var(--ice);
+}
+
+.session-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(18rem, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+.session-filters :is(select, input) {
+  min-height: 48px;
+}
+.session-row {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1.1fr 0.8fr;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+.session-head {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.session-key {
+  display: none;
+}
+.pill.Active {
+  background: var(--mint);
+  color: var(--green);
+}
+@media (max-width: 1100px) {
+  .session-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .session-head {
+    display: none;
+  }
+  .session-key {
+    display: block;
+  }
+}
+@media (max-width: 700px) {
+  .session-filters,
+  .session-row {
+    grid-template-columns: 1fr;
+  }
+  .session-row {
+    gap: 10px;
+  }
+}
+
+.history > button[aria-expanded='true'] {
+  margin-bottom: 12px;
+}
+.history > button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.comparison {
+  overflow: auto;
+  max-height: 60dvh;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.comparison table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 1rem;
+}
+.comparison th,
+.comparison td {
+  text-align: right;
+  padding: 14px;
+  min-width: 10rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--border);
+}
+.comparison th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  min-width: 10.5rem;
+  border-right: 1px solid var(--border);
+  font-weight: 550;
+}
+.comparison thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+.comparison thead th:first-child {
+  z-index: 2;
+}
+.comparison .changed {
+  color: var(--ochre);
+}
+.comparison b {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .comparison th,
+  .comparison td {
+    padding: 10px;
+    min-width: 8.5rem;
+  }
+  .comparison th:first-child {
+    min-width: 8rem;
+    max-width: 8rem;
+    font-size: 0.87rem;
+  }
+  .comparison {
+    margin-inline: -8px;
+  }
+}
+
+.token-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0;
+  gap: 12px;
+}
+.token-details dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.token-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+@media (min-width: 601px) {
+  .inventory .stack button {
+    align-self: flex-start;
+  }
+}
+.token-order {
+  display: inline-block;
+  margin-left: 8px;
+}
+.token-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 14px;
+}
+@media (max-width: 600px) {
+  .token-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+  }
+  .token-tabs button {
+    min-height: 44px;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .inventory .token-order {
+    display: block;
+    margin: 4px 0 0;
+  }
+  .auth-step {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .auth-step .brand {
+    padding-top: env(safe-area-inset-top);
+    height: calc(110px + env(safe-area-inset-top));
+  }
+  .auth-step .brand img {
+    width: 144px;
+    height: auto;
+    aspect-ratio: 1.6;
+  }
+  .auth-step .access form {
+    margin-top: 14px;
+    gap: 12px;
+  }
+  .auth-step input {
+    scroll-margin-block: 2rem;
   }
 }

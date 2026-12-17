@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   LayoutGrid,
   ArrowLeftRight,
   Wallet,
@@ -47,6 +48,7 @@ export const adminMenu: Item[] = [
   ['clients', 'List of clients', Users],
   ['accounts', 'Accounts', Landmark, 'Finance'],
   ['commissions', 'Commission statement', Percent],
+  ['attendance', 'Attendance', CalendarClock, 'Administration'],
   ['notices', 'Notice flyers', Megaphone, 'Communications'],
   ['support', 'Support inbox', Headphones],
   ['settings', 'Settings', Settings, 'Settings'],

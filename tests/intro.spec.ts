@@ -42,6 +42,19 @@ for (const [width, height] of [
   })
 }
 
+test('the moving credit fits even when the intro is skipped on a short phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/login')
+  await page.locator('.login-credit').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const size = () =>
+    page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])
+  expect(await size()).toEqual([320, 568])
+  await page.locator('.royal-skip').click()
+  await expect(page.locator('.intro')).toHaveCount(0)
+  expect(await size()).toEqual([320, 568])
+})
+
 test('refreshes, keyboard skip and live motion preference changes', async ({ page }) => {
   await page.goto('/login')
   const intro = page.locator('.intro')
@@ -75,6 +88,8 @@ test.describe('touch navigation', () => {
     await expect(skip).toBeVisible()
     await skip.tap()
     await expect(page.locator('.intro')).toHaveCount(0, { timeout: 1000 })
+    await expect(page.getByText('Welcome back')).toBeVisible()
+    await page.getByRole('button', { name: 'Client', exact: true }).tap()
     await expect(page.locator('.wallet')).toBeVisible()
     await session.detach()
   })

@@ -1,3 +1,4 @@
+import { uuidV4 } from '../domain/uuid'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Plus, Trash2, ArrowRight } from 'lucide-react'
@@ -29,6 +30,7 @@ import {
   type Slab,
   type Side,
 } from '../domain/model'
+import { RateHistory } from './RateHistory'
 import { Slabs } from './trade'
 const blank = { base: 100, robot: true, direct: true, slabs: [] }
 const draft: Product = {
@@ -251,7 +253,7 @@ function Editor({ p, close }: { p: Product; close: () => void }) {
 }
 const keys = new WeakMap<Slab, string>()
 function keyFor(r: Slab) {
-  if (!keys.has(r)) keys.set(r, crypto.randomUUID())
+  if (!keys.has(r)) keys.set(r, uuidV4())
   return keys.get(r)
 }
 function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => void }) {
@@ -275,6 +277,7 @@ function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => voi
         <div onChange={() => set(true)}>
           <Form
             disabled={!dirty}
+            done={() => set(false)}
             save={(f) =>
               api.catalog.save({
                 ...p,
@@ -328,12 +331,35 @@ function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => voi
     </section>
   )
 }
+function BatchRates({ products, close }: { products: Product[]; close: () => void }) {
+  return (
+    <Modal title="Edit selling rates" close={close}>
+      <Form
+        label="Save all rates"
+        done={close}
+        save={(f) => {
+          const edits = products
+            .map((p) => ({ ...p, Buy: { ...p.Buy, base: decimal(f[p.id], p.precision) } }))
+            .filter((p, i) => p.Buy.base !== products[i].Buy.base)
+          if (!edits.length) throw Error('Change at least one selling rate.')
+          return api.catalog.saveMany(edits)
+        }}
+      >
+        <p>Client Buy · INR per unit. Changes save together in one demo update.</p>
+        {products.map((p) => (
+          <Field key={p.id} label={p.id + ' · ' + p.name} name={p.id} value={fmt(p.Buy.base, p)} />
+        ))}
+      </Form>
+    </Modal>
+  )
+}
 export default function Admin() {
   const path = useLocation().pathname.split('/')[2],
     { d } = useApp(),
     quick = path === 'rates'
   const [search, find] = useState(''),
     [filter, set] = useState('All'),
+    [batch, setBatch] = useState<Product[]>(),
     [edit, open] = useState<Product>()
   if (path === 'overview') return <Overview />
   const list = d.products.filter(
@@ -344,6 +370,8 @@ export default function Admin() {
   )
   return (
     <>
+      {quick && <RateHistory />}
+      {batch && <BatchRates products={batch} close={() => setBatch(undefined)} />}
       <div className="line">
         <SearchBox value={search} set={find} />
         <Filter
@@ -352,6 +380,11 @@ export default function Admin() {
           set={set}
           options={quick ? ['All', 'Live', 'Suspended'] : ['All', 'Live', 'Suspended', 'Draft']}
         />
+        {quick && (
+          <button disabled={!list.length} onClick={() => setBatch(list)}>
+            Edit selling rates
+          </button>
+        )}
         {!quick && (
           <button className="primary" onClick={() => open(draft)}>
             <Plus />

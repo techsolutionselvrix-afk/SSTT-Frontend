@@ -21,10 +21,13 @@ import {
   afterHours,
   escalation,
   unread,
-  regular,
+  availability,
+  isOpen,
+  hoursText,
   dateLabel,
   uid,
   type Notice,
+  type Message,
 } from '../domain/model'
 function Notices() {
   const { d } = useApp(),
@@ -130,6 +133,9 @@ function Notices() {
     </div>
   )
 }
+function isClosureReply(message?: Message) {
+  return message?.by === 'System' && message.text === afterHours
+}
 function Support() {
   const { d, admin, c } = useApp(),
     [id, set] = useState(c?.id ?? d.clients[0].id),
@@ -139,6 +145,7 @@ function Support() {
     { run, error } = useTask(),
     mobile = useMobile()
   useEffect(() => {
+    if (!isOpen(d.settings)) return
     const start = d.messages.findLast(
       (m) => m.client === id && (m.by === 'Admin' || m.start !== undefined),
     )?.start
@@ -148,9 +155,9 @@ function Support() {
     if (until <= 0) return
     const t = window.setTimeout(() => tick(Date.now()), Math.min(until + 10, 2147483647))
     return () => clearTimeout(t)
-  }, [id, d.messages, d.settings.advance, time])
+  }, [id, d.messages, d.settings, time])
   const messages = d.messages.filter((m) => m.client === id),
-    open = regular(d.settings),
+    open = isOpen(d.settings),
     source = mobile ? 'Mobile App' : 'Website'
   const level = escalation(messages, Date.now() + d.settings.advance * 60000)
   const send = (v: string) => api.support.send(id, v, admin ? messages.at(-1)?.source || source : source)
@@ -214,17 +221,24 @@ function Support() {
           <h2>{admin ? id : 'Support chat'}</h2>
           <Pill>{unread(messages) ? 'Pending' : 'Resolved'}</Pill>
         </div>
-        <small>{open ? 'Working hours' : 'Outside working hours'} · Demo inbox</small>
-        {!open && <p>{afterHours}</p>}
+        <small>{availability(d.settings)} · Demo inbox</small>
+        {!open && !isClosureReply(messages.at(-1)) && <p>{afterHours}</p>}
         {messages.map((m, i) => (
-          <div key={i} className="message">
+          <div key={id + i} className="message">
             <small>
               {m.by} · {m.source} · {dateLabel(m.at)}
             </small>
-            {m.text}
+            {isClosureReply(m) && (open || i !== messages.length - 1) ? (
+              <details>
+                <summary>Earlier after-hours reply</summary>
+                <p>{m.text}</p>
+              </details>
+            ) : (
+              m.text
+            )}
           </div>
         ))}
-        {!!level && (
+        {open && !!level && (
           <div className="banner">
             {level === 10
               ? '10 min · Follow-up pending'
@@ -256,10 +270,8 @@ function Settings() {
   return (
     <div className="two">
       <section>
-        <h2>
-          Availability ·{' '}
-          {s.enabled ? (s.override ? 'Override active' : regular(s) ? 'Open' : 'Closed') : 'Paused'}
-        </h2>
+        <h2>Availability · {availability(s)}</h2>
+        <small>{hoursText(s)}</small>
         <Form
           key={JSON.stringify({ ...s, advance: 0 })}
           label="Save settings"
@@ -272,8 +284,18 @@ function Settings() {
                 .every(validDay),
               'Use YYYY-MM-DD for holidays.',
             )
+            check(!override || f.reason.trim(), 'Provide an override reason.')
             if (override !== s.override || !!f.enabled !== s.enabled)
-              check(confirm('Change platform availability?'), 'No change.')
+              check(
+                confirm(
+                  !f.enabled
+                    ? 'Pause demo requests and live support? Go Live Now only applies while the platform is enabled.'
+                    : override
+                      ? 'Enable Go Live Now for demo requests and help until switched off? ' + f.reason
+                      : 'Apply the scheduled demo availability settings?',
+                ),
+                'No change.',
+              )
             return api.settings.save({
               ...s,
               admin: f.admin,
@@ -306,9 +328,12 @@ function Settings() {
             hint="YYYY-MM-DD"
           />
           <label>
-            <input type="checkbox" name="override" defaultChecked={s.override} /> Override closed hours
+            <input type="checkbox" name="override" defaultChecked={s.override} /> Go Live Now
           </label>
-          <small>Overrides the schedule only. Product suspensions and login locks remain active.</small>
+          <small>
+            Demo only. Overrides normal hours, Sundays and holidays until disabled or reset. Login locks and
+            suspensions still apply.
+          </small>
           <Field name="reason" label="Override reason" optional value={s.reason} />
           <Field name="admin" label="Operator display name" value={s.admin} />
           <Field name="contact" label="Inactive support placeholder" value={s.contact} />

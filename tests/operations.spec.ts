@@ -1,3 +1,5 @@
+import { practiceCode } from '../src/services/demoAuth'
+import { uuidV4 } from '../src/domain/uuid'
 import { test, expect } from '@playwright/test'
 test('customer actions, accounting, group creation and client filters', async ({ page: p }) => {
   p.setDefaultTimeout(5500)
@@ -25,11 +27,12 @@ test('customer actions, accounting, group creation and client filters', async ({
     await group.locator('[name=' + n + ']').fill(v)
   await click('Create group')
   const client = p.locator('section').first(),
-    secret = crypto.randomUUID()
+    secret = uuidV4()
   for (const [n, v] of Object.entries({
     name: 'Fictional user',
     mobile: 'DEMO-123',
     email: 'member@example.invalid',
+    pin: '0' + practiceCode().slice(1),
     password: secret,
     confirm: secret,
   }))
@@ -41,6 +44,8 @@ test('customer actions, accounting, group creation and client filters', async ({
   }))
     await client.locator('[name=' + n + ']').selectOption({ label })
   await click('Create client')
+  await expect(p.getByRole('dialog')).toContainText('Demo credentials preview')
+  await click('View clients')
   await expect(p.getByText('Fictional user')).toBeVisible()
   await click('Groups')
   await expect(p.getByText('Second Group')).toBeVisible()

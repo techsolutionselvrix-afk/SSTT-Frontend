@@ -1,7 +1,20 @@
-import { useState } from 'react'
+import { uuidV4 } from '../domain/uuid'
+import { useRef, useState } from 'react'
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom'
 import { Download, FileText, Plus, Star } from 'lucide-react'
-import { api, Form, Field, Modal, Tabs, Pill, Empty, useApp, useTask, SearchBox, type Fields } from '../app/ui'
+import {
+  api,
+  Form,
+  Field,
+  Modal,
+  Tabs,
+  Pill,
+  Empty,
+  useApp,
+  useTask,
+  SearchBox,
+  type Fields,
+} from '../app/ui'
 import {
   uid,
   check,
@@ -14,6 +27,8 @@ import {
   type Person,
   type Token,
 } from '../domain/model'
+import { available, tokenStatus, ist } from '../domain/addons'
+import { practiceCode } from '../services/demoAuth'
 import { statement } from '../domain/statement'
 import { Ledger, Adjustment, downloadStatement, statementStart } from './finance'
 const actions = [
@@ -45,16 +60,17 @@ function Contact({ c }: { c?: { mobile: string; email: string } }) {
     </>
   )
 }
-function ClientForm({ c, done }: { c?: Person; done: () => void }) {
+function ClientForm({ c, done }: { c?: Person; done: (id?: string) => void }) {
   const { d } = useApp()
   return (
     <Form
-      done={done}
       label={c ? 'Save changes' : 'Create client'}
-      save={(f) =>
-        api.customers.save(
+      success={c ? 'Client details updated' : ''}
+      save={async (f) => {
+        const id = c?.id || uid('CL')
+        await api.customers.save(
           {
-            id: c?.id || uid('CL'),
+            id,
             name: f.name,
             email: f.email,
             mobile: f.mobile,
@@ -69,12 +85,19 @@ function ClientForm({ c, done }: { c?: Person; done: () => void }) {
             stars: c?.stars || [],
           },
           c ? undefined : password(f),
+          c ? undefined : f.pin,
         )
-      }
+        done(id)
+      }}
     >
       <p>Fictional details only. Passwords are temporary and stay in this tab’s memory.</p>
       <Field name="name" label="Username" value={c?.name} />
-      {!c && <Password />}
+      {!c && (
+        <>
+          <Password />
+          <Field name="pin" label="4-digit PIN" type="password" />
+        </>
+      )}
       <Contact c={c} />
       <Field label="Referred by" name="referrer" options={d.groups} value={c?.referrer} />
       <Field label="Group name" name="group" options={d.groups} value={c?.group} />
@@ -190,8 +213,45 @@ function Customer({ c, detail = false }: { c: Person; detail?: boolean }) {
     </section>
   )
 }
+function Credentials({ id, close }: { id: string; close: () => void }) {
+  const [revealed, reveal] = useState(false)
+  const [sample] = useState(() => ({
+    password: 'Sample-' + uuidV4().slice(0, 6),
+    pin: practiceCode(),
+  }))
+  return (
+    <Modal title="Demo credentials preview" close={close}>
+      <p>One-time format preview. The examples below cannot sign you in. No credentials are sent.</p>
+      <div className="stack">
+        <div className="row">
+          <b>User ID</b>
+          {id}
+        </div>
+        <div className="row">
+          <b>Password</b>
+          {revealed ? sample.password : '••••••••'}
+        </div>
+        <div className="row">
+          <b>PIN</b>
+          {revealed ? sample.pin : '••••'}
+        </div>
+      </div>
+      <button aria-pressed={revealed} onClick={() => reveal(!revealed)}>
+        {revealed ? 'Hide samples' : 'Reveal samples'}
+      </button>
+      <small>
+        Sign out and use the values you entered in this tab. After a reload, choose a practice password under
+        Demo profiles.
+      </small>
+      <button className="primary" onClick={close}>
+        View clients
+      </button>
+    </Modal>
+  )
+}
 function Customers() {
   const { d } = useApp(),
+    [issued, issue] = useState<string>(),
     [tab, set] = useState('Active clients'),
     [q, find] = useState(''),
     [key, update] = useState(0),
@@ -203,7 +263,17 @@ function Customers() {
       <div className="two">
         <section>
           <h2>Add new client</h2>
-          <ClientForm done={() => nav('/admin/clients')} />
+          {issued ? (
+            <Credentials
+              id={issued}
+              close={() => {
+                issue(undefined)
+                nav('/admin/clients')
+              }}
+            />
+          ) : (
+            <ClientForm done={issue} />
+          )}
         </section>
         <section>
           <h2>Create group</h2>
@@ -291,12 +361,22 @@ function Customers() {
 function Tokens() {
   const { d } = useApp(),
     [pool, set] = useState(pools[0]),
+    [manual, mark] = useState(false),
     [search, find] = useState(''),
     [edit, open] = useState<Partial<Token>>()
+  const tabs = useRef<HTMLDivElement>(null)
+  const used = 'Used Token'
+  const orders = new Map(d.orders.map((o) => [o.id, o]))
+  const inPool = (t: Token) => (t.order || t.used ? used : t.pool)
   const rows = d.tokens.filter(
     (t) =>
-      t.pool === pool && (t.id + t.serial + t.name + t.product).toLowerCase().includes(search.toLowerCase()),
+      inPool(t) === pool &&
+      [t.id, t.serial, t.name, t.product, tokenStatus(t), t.order, t.returned ? 'returned' : '']
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   )
+  const count = (name: string) => d.tokens.filter((t) => inPool(t) === name).length
   return (
     <>
       <div className="row">
@@ -306,37 +386,121 @@ function Tokens() {
           New token
         </button>
       </div>
-      <Tabs options={pools} value={pool} set={set} />
-      <section>
-        {rows.map((t) => (
-          <details key={t.id}>
-            <summary>
-              {t.id} · {t.product} · {t.serial} <Pill>{t.used ? 'Used' : t.order ? 'Reserved' : 'Open'}</Pill>{' '}
-              {t.returned && (
-                <span>
-                  <Star /> Returned from cancelled order
-                </span>
-              )}
-            </summary>
-            <p>
-              {t.denomination} · {t.name} · {t.mobile} · {t.city} · {money(t.amount)} · {t.remarks} ·{' '}
-              {t.order}
-            </p>
-            {!t.order && <button onClick={() => open(t)}>Edit token</button>}
-          </details>
+      <div className="tabs token-tabs" ref={tabs}>
+        {[pools[0], used, ...pools.slice(1)].map((name) => (
+          <button key={name} aria-pressed={pool === name} type="button" onClick={() => set(name)}>
+            {name === pools[0] ? 'Saved Token' : name}{' '}
+            {(name === pools[0] || name === used) && <span>{count(name)}</span>}
+          </button>
         ))}
-        {!rows.length && <Empty />}
+      </div>
+      <section className="inventory">
+        <small>
+          {pool === pools[0]
+            ? 'Open Token pool · Available for demo requests'
+            : pool === used
+              ? 'Includes in-progress reservations and consumed records.'
+              : 'Routed records are outside the Open Token pool.'}
+        </small>
+        {rows.map((t) => {
+          const last = t.events?.at(-1)
+          const linked = t.order ? orders.get(t.order) : undefined
+          const at =
+            last?.at ??
+            (t.used
+              ? linked?.history.find((e) => e.stage === 'Scanner' || e.stage === 'Delivery')
+              : linked?.history.find((e) => e.stage === 'Receipt')
+            )?.at
+          return (
+            <details key={t.id}>
+              <summary>
+                {t.id} · {t.product} · {t.serial} <Pill>{tokenStatus(t)}</Pill>
+                {t.order && <b className="token-order">{t.order}</b>}
+                {t.returned && available(t) && (
+                  <span>
+                    <Star aria-hidden="true" /> Returned from cancelled order
+                  </span>
+                )}
+                {(t.used || t.order) && (
+                  <small>
+                    {at ? ist(at) : 'Time unavailable'}
+                    {last?.actor && ' · ' + last.actor}
+                  </small>
+                )}
+              </summary>
+              <div className="stack">
+                <dl className="token-details">
+                  <div>
+                    <dt>Denomination</dt>
+                    <dd>{t.denomination}</dd>
+                  </div>
+                  <div>
+                    <dt>Amount (INR)</dt>
+                    <dd>{money(t.amount)}</dd>
+                  </div>
+                  <div>
+                    <dt>Fictional name</dt>
+                    <dd>{t.name}</dd>
+                  </div>
+                  <div>
+                    <dt>Mobile</dt>
+                    <dd>{t.mobile}</dd>
+                  </div>
+                  <div>
+                    <dt>City</dt>
+                    <dd>{t.city}</dd>
+                  </div>
+                  <div>
+                    <dt>Remarks</dt>
+                    <dd>{t.remarks || '—'}</dd>
+                  </div>
+                </dl>
+                {t.events?.map((e, i) => (
+                  <small key={i}>
+                    {ist(e.at)} · {e.action} {e.order} {e.actor}
+                  </small>
+                ))}
+                {t.order || t.used ? (
+                  <small>Locked to preserve usage history.</small>
+                ) : (
+                  <button
+                    onClick={() => {
+                      mark(false)
+                      open(t)
+                    }}
+                  >
+                    Edit token
+                  </button>
+                )}
+              </div>
+            </details>
+          )
+        })}
+        {!rows.length && <Empty>{search ? 'No matching records.' : 'No tokens in this section.'}</Empty>}
       </section>
       {edit && (
         <Modal title={edit.id ? 'Edit token' : 'New sample token'} close={() => open(undefined)}>
           <Form
             label="Save token"
-            done={() => open(undefined)}
+            done={() => {
+              open(undefined)
+              requestAnimationFrame(() =>
+                tabs.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus(),
+              )
+            }}
             save={async (f) => {
+              const direct = !!f.manual
+              if (direct)
+                check(
+                  confirm(
+                    'Mark ' + edit.id + ' as Used by Admin? It will no longer be available for demo orders.',
+                  ),
+                  'No changes saved.',
+                )
               await api.tokens.save(
                 {
                   id: edit.id || uid('TK'),
-                  returned: edit.returned,
+                  version: edit.version,
                   product: f.product,
                   denomination: f.denomination,
                   serial: f.serial,
@@ -348,8 +512,10 @@ function Tokens() {
                   pool: f.pool,
                 },
                 !!edit.id,
+                direct,
               )
-              set(f.pool)
+              find('')
+              set(direct ? used : f.pool)
             }}
           >
             <Field
@@ -358,14 +524,38 @@ function Tokens() {
               options={d.products.filter((x) => x.flow !== 'Quote only').map((x) => x.id)}
               value={edit.product}
             />
-            <Field label="Denomination" name="denomination" value={edit.denomination} />
-            <Field label="Sample serial number" name="serial" hint="DEMO-XYZ" value={edit.serial} />
-            <Field label="Fictional name" name="name" value={edit.name} />
-            <Field name="mobile" label="Mobile" hint="DEMO-123" value={edit.mobile} />
-            <Field name="city" label="City" options={cities} value={edit.city} />
-            <Field name="amount" label="Amount (INR)" value={edit.amount ? edit.amount / 100 : ''} />
+            <div className="token-fields">
+              <Field label="Denomination" name="denomination" value={edit.denomination} />
+              <Field label="Sample serial number" name="serial" hint="DEMO-XYZ" value={edit.serial} />
+              <Field label="Fictional name" name="name" value={edit.name} />
+              <Field name="mobile" label="Mobile" hint="DEMO-123" value={edit.mobile} />
+              <Field name="city" label="City" options={cities} value={edit.city} />
+              <Field name="amount" label="Amount (INR)" value={edit.amount ? edit.amount / 100 : ''} />
+            </div>
             <Field name="remarks" label="Remarks" value={edit.remarks} />
-            <Field name="pool" label="Routing section" options={pools} value={edit.pool || pools[0]} />
+            {edit.id && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    name="manual"
+                    disabled={edit.pool !== pools[0]}
+                    checked={manual}
+                    onChange={(e) => mark(e.target.checked)}
+                  />{' '}
+                  Directly used by Admin
+                </label>
+                {edit.pool !== pools[0] && <small>Save to Open Token before marking direct use.</small>}
+              </>
+            )}
+            {edit.id && manual ? (
+              <>
+                <input type="hidden" name="pool" value={pools[0]} />
+                <small>Saving will permanently move this demo record to Used Token.</small>
+              </>
+            ) : (
+              <Field name="pool" label="Routing section" options={pools} value={edit.pool || pools[0]} />
+            )}
           </Form>
         </Modal>
       )}

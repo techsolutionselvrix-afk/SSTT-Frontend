@@ -1,3 +1,5 @@
+import { practiceCode } from '../src/services/demoAuth'
+import { uuidV4 } from '../src/domain/uuid'
 import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -65,7 +67,7 @@ test('mandatory change, PIN and session reset', async ({ page: p }) => {
   await p.getByText('New Demo').click()
   await expect(p).toHaveURL(/first-login/)
   await expect(p.locator('.login-credit')).toHaveCount(0)
-  const secret = crypto.randomUUID()
+  const secret = uuidV4()
   await p.locator('[name=next]').fill(secret)
   await p.locator('[name=confirm]').fill(secret)
   await button(p, 'Change password and sign out').click()
@@ -73,7 +75,7 @@ test('mandatory change, PIN and session reset', async ({ page: p }) => {
   await p.locator('[name=password]').fill(secret)
   await button(p, 'Sign in').click()
   await p.locator('aside').getByText('Security').click()
-  const pin = String(2000 + Math.floor(Math.random() * 8000))
+  const pin = '2' + practiceCode().slice(1)
   for (const field of ['next', 'confirm'])
     await p
       .locator('section')
@@ -84,8 +86,15 @@ test('mandatory change, PIN and session reset', async ({ page: p }) => {
   await button(p, 'Lock session').click()
   await expect(p).toHaveURL(/unlock/)
   await expect(p.locator('.login-credit')).toHaveCount(0)
-  await p.locator('[name=pin]').fill('1111')
+  const input = p.locator('[name=pin]')
   for (let i = 4; i >= 0; i--) {
+    if (i === 3) {
+      await expect(input).toBeFocused()
+      await expect(input).toHaveValue('')
+      await button(p, 'Unlock').click()
+      await expect(p.getByRole('alert')).toContainText('exactly four digits')
+    }
+    await input.fill('1111')
     await button(p, 'Unlock').click()
     if (i) await expect(p.getByRole('alert')).toContainText(i + ' attempts')
   }

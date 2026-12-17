@@ -1,10 +1,12 @@
 import {
   useEffect,
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type Ref,
   type FormEvent,
 } from 'react'
 import { Link } from 'react-router-dom'
@@ -28,8 +30,42 @@ function storage(name: 'localStorage' | 'sessionStorage') {
     return undefined
   }
 }
-export const api = createStore(storage('localStorage'), storage('sessionStorage'))
+export const api = createStore(
+  storage('localStorage'),
+  storage('sessionStorage'),
+  Date.now,
+  (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ===
+    'navigate',
+)
 window.addEventListener('storage', () => api.sync())
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) api.auth.background()
+  else {
+    api.sync()
+    api.auth.expire()
+  }
+})
+window.addEventListener('pagehide', api.auth.background)
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    api.sync()
+    api.auth.expire()
+  }
+})
+let expiry: number | undefined
+function scheduleExpiry() {
+  clearTimeout(expiry)
+  const { session, data } = api.get()
+  if (!session) return
+  let deadline = session.expires
+  if (session.role === 'admin') {
+    for (const row of data.attendance)
+      if (!row.end && row.expires !== undefined) deadline = Math.min(deadline, row.expires)
+  }
+  expiry = window.setTimeout(api.auth.expire, Math.max(0, deadline - Date.now() + 10))
+}
+api.subscribe(scheduleExpiry)
+scheduleExpiry()
 export function useApp() {
   const { data: d, session: s } = useSyncExternalStore(api.subscribe, api.get)
   const c = d.clients.find((x) => x.id === s?.id) as Person
@@ -66,7 +102,7 @@ export function useTask() {
       lock.current = false
     }
   }
-  return { run, busy, error: error ? <p role="alert">{error}</p> : null }
+  return { run, busy, clearError: () => set(''), error: error ? <p role="alert">{error}</p> : null }
 }
 export function Toast() {
   const [msg, set] = useState('')
@@ -107,7 +143,7 @@ export function Form({
   success?: string
   className?: string
 }) {
-  const { run, busy, error } = useTask()
+  const { run, busy, error, clearError } = useTask()
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy || disabled) return
@@ -116,7 +152,12 @@ export function Form({
     if (await run(() => save(fields), success)) done?.()
   }
   return (
-    <form className={className} onSubmit={submit}>
+    <form
+      className={className}
+      onSubmit={submit}
+      onInvalid={clearError}
+      onInput={error ? clearError : undefined}
+    >
       {children}
       {error}
       <button className="primary" disabled={busy || disabled}>
@@ -177,6 +218,7 @@ export function DateField({
   )
 }
 export function Field({
+  ref,
   name,
   label,
   value = '',
@@ -185,6 +227,7 @@ export function Field({
   hint,
   optional = false,
 }: {
+  ref?: Ref<HTMLInputElement>
   name: string
   label: string
   value?: string | number
@@ -194,6 +237,9 @@ export function Field({
   optional?: boolean
 }) {
   const [show, set] = useState(false)
+  const pin = label.includes('PIN')
+  const errorId = useId()
+  const [pinError, setPinError] = useState(false)
   return (
     <label>
       {label}
@@ -215,6 +261,7 @@ export function Field({
       ) : (
         <span className="input">
           <input
+            ref={ref}
             aria-label={label}
             name={name}
             defaultValue={value}
@@ -222,13 +269,24 @@ export function Field({
             placeholder={hint}
             required={!optional}
             inputMode={
-              label.includes('PIN')
+              pin
                 ? 'numeric'
                 : name === 'quantity' || name === 'amount' || name === 'charge'
                   ? 'decimal'
                   : undefined
             }
-            maxLength={label.includes('PIN') ? 4 : 240}
+            pattern={pin ? '[0-9]{4}' : undefined}
+            title={pin ? 'Enter exactly four digits' : undefined}
+            aria-invalid={pinError || undefined}
+            aria-describedby={pinError ? errorId : undefined}
+            onInvalid={pin ? () => setPinError(true) : undefined}
+            onBlur={
+              pin
+                ? (e) => setPinError(!e.currentTarget.validity.valid && (pinError || !!e.currentTarget.value))
+                : undefined
+            }
+            onInput={pin && pinError ? (e) => setPinError(!e.currentTarget.validity.valid) : undefined}
+            maxLength={240}
             autoComplete="off"
           />
           {type === 'password' && (
@@ -242,6 +300,11 @@ export function Field({
             </button>
           )}
         </span>
+      )}
+      {pinError && (
+        <small id={errorId} role="alert">
+          Enter exactly four digits (0–9).
+        </small>
       )}
     </label>
   )

@@ -12,6 +12,7 @@ import { BrandIntro } from './app/BrandIntro'
 const Trade = lazy(() => import('./features/trade')),
   Admin = lazy(() => import('./features/admin')),
   Finance = lazy(() => import('./features/finance')),
+  Attendance = lazy(() => import('./features/Attendance')),
   People = lazy(() => import('./features/people')),
   Communications = lazy(() => import('./features/communications'))
 function Missing() {
@@ -36,7 +37,15 @@ function Shell({ role }: { role: 'client' | 'admin' }) {
     ;(target ?? document.getElementById('main'))?.focus({ preventScroll: true })
   }, [pathname, hash])
   if (!s) return <Navigate to="/login" replace />
-  if (s.locked || c?.first) return <Navigate to={s.locked ? '/unlock' : '/first-login'} replace />
+  if (s.locked)
+    return (
+      <Navigate
+        to="/unlock"
+        state={{ from: role === 'client' ? pathname : undefined, sessionId: s.sessionId }}
+        replace
+      />
+    )
+  if (c?.first) return <Navigate to="/first-login" replace />
   if (s.role !== role)
     return (
       <section>
@@ -113,7 +122,7 @@ function Shell({ role }: { role: 'client' | 'admin' }) {
             {d.settings.time} IST
           </span>
           <span className={'availability ' + (closed ? 'off' : '')}>
-            {closed ? 'Closed' : d.settings.override ? 'Override' : 'Open'}
+            {!d.settings.enabled ? 'Paused' : closed ? 'Closed' : d.settings.override ? 'Override' : 'Open'}
           </span>
           <Link aria-label="Support" className="icon desktop" to={'/' + role + '/support'}>
             <Headphones />
@@ -217,7 +226,7 @@ function App() {
       )}
       <Routes>
         {['/', '/login', '/first-login', '/unlock'].map((p) => (
-          <Route path={p} key={p} element={<Auth />} />
+          <Route path={p} key={p} element={<Auth key={p} />} />
         ))}
         {(['client', 'admin'] as const).map((role) => (
           <Route key={role} path={role} element={<Shell role={role} />}>
@@ -235,6 +244,7 @@ function App() {
                     clients: People,
                     'clients/new': People,
                     tokens: People,
+                    attendance: Attendance,
                     commissions: Finance,
                     accounts: Finance,
                     wallet: Finance,

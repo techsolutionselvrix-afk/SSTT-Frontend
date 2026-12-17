@@ -1,4 +1,85 @@
-# SSTT demo QA · 17 December 2026
+# SSTT Phase 1.1 pre-release audit · 18 December 2026
+
+**Scope** · Review against `82a9669` and the Phase 1.1 master prompt. The Downloads copy of the prompt matched the pasted version. The exact corrected PDF was unavailable. The available 17 December two-page specification and the master prompt both contain the AED wording used by the app, allowing for line wrapping. Comparison against the corrected PDF is still pending. See the [requirement map and walkthrough](add-on-requirements.md).
+
+## Findings and corrections
+
+1. **Availability and support.** At the 19:00 cutoff the same system notice appeared twice. Switching on Go Live Now left a closed-hours reply looking current. [Before](screens/phase11-support-before.png) and [after](screens/phase11-support-after.png) show the same conversation at 320 px. The current message appears once while closed. Older replies remain accessible by keyboard under a disclosure. The platform pause now has a distinct header and confirmation even with an override selected. Pausing blocks requests.
+2. **Token controls.** At 320 px four filters spread across three rows. Expanded records lacked field labels, and moving the selected record could lose focus. The [mobile controls and details](screens/phase11-token-details.png) now use two equal-width columns for filters and a responsive definition list. The edit action stays with its record. After a successful save focus returns to the selected filter. See [Saved](screens/phase11-saved-390.png), [editor](screens/phase11-token-edit-1440.png) and [Used](screens/phase11-used-1440.png).
+3. **PIN feedback.** A generic browser pattern message gave insufficient guidance. The shared field now associates [four-digit validation](screens/phase11-pin-error.png) with its input. Wrong attempts clear and refocus the input. An intermediate run exposed an old warning alongside a fresh validation error. Shared forms clear stale submission feedback on edit or invalid submission. The retry test enters each incorrect PIN again and checks that an empty submission leaves the attempt count unchanged.
+4. **Attendance.** Closed tabs could leave active rows indefinitely. New session records carry their actual deadlines. An admin timer or later login reconciles elapsed deadlines without generating a sign-out. Pre-existing rows without known deadlines retain their recorded facts. [Attendance](screens/phase11-attendance-390.png) is specification item 13, rendered as link 12 of 15 in SSTT's grouped menu. The earlier walkthrough misstated this position. Existing navigation order is unchanged.
+5. **Rate integrity.** Re-entering the same number with different decimal formatting increased the product revision, unnecessarily invalidating pending reviews. Unchanged product data preserves its revision and timestamp. The editor clears its unsaved state, and substantive changes still invalidate stale quotes. [Admin](screens/phase11-rates-admin-1440.png) and [client](screens/phase11-rates-client-390.png) show the same two updates with role-specific visibility.
+6. **Short-screen motion.** Skipping the intro at 320 × 568 briefly produced a 570 px document. The credit now moves within its padding. The intro, original logo, ELVRIX TechSolutions™ credit, navigation structure and design tokens were retained. [Mobile login](screens/login-390.png) and [desktop login](screens/login-1440.png) show the final layout.
+
+## Coverage and visual review
+
+- **Group 1** · The fixture moved from 11 Saved and 5 Used to 10 and 6 after manual use. Verified confirmation cancellation, search, reload, routing pools, duplicate and stale edits, reservations, consumption, synthetic references and eligible returns. [AED terms](screens/phase11-aed-390.png) remain beneath the original workspace using the shared note style. GBP and THB details remain available. Checked role isolation, one row per full login, exact IST formatting, search, filters, empty results, concurrent sessions, revocation and targeted logout. Exercised Monday–Saturday schedule boundaries at 11:29, 11:30, 18:59 and 19:00 IST, Sunday and holidays, [Go Live Now](screens/phase11-override-1440.png), reload, cross-tab synchronization, support, pause, locks and product restrictions.
+- **Group 2** · Verified client Buy base as the provisional selling side, one snapshot per changed batch, carry-forward, newest first with ties, numeric precision, rejection, no-op, opposite-side and slab changes, historical names, suspended products and pre-publication gaps. Both roles can filter by date. A focusable table contains horizontal scrolling, with sticky dates and right-aligned rates. Tested ArrowRight at 320 px and checked that the page stayed still.
+- **Group 3** · Checked [client creation](screens/phase11-client-create-390.png), zero-prefixed PINs, invalid lengths and characters, inert credentials preview, [first login](screens/phase11-onboarding-390.png), mandatory password change, optional PIN replacement, confirmation mismatch, rejection of the previous PIN, [unlock](screens/phase11-unlock-390.png), reload, new tab, background lock, expiry, retry limit, logout, legacy profiles and credential storage checks.
+- **Regression** · Inspected rendered pages from both menus and detail routes. [Client](screens/client-home-1440.png) and [admin](screens/admin-overview-1440.png) dashboards retain the original visual hierarchy. Verified guarded routes, product management, slabs, buy/sell simulations, domestic calendar and filters, wallet and account statements, [client actions](screens/admin-clients-390.png), ledger-matched watermarked PDFs, groups, commissions, notices, help, settings, modals, drawers, loading, offline and recovery states. No live operation or delivery was added.
+- **Responsive** · Chromium covered 36 routes × 11 sizes and 11 add-on states × 11 sizes. Widths and heights were 320 × 568, 360 × 640, 375 × 667, 390 × 844, 412 × 915, 430 × 932, 768 × 1024, 1024 × 768, 1280 × 800 (720 for add-ons), 1440 × 940 and 1920 × 1080. Inspected desktop and mobile captures plus [tablet](screens/admin-tablet.png) and [laptop](screens/client-laptop.png) layouts. Scrolling remains available on long forms. Mobile emulation included safe-area overrides, a 390 × 681 viewport and a reduced 320 × 252 PIN viewport.
+- **Motion and access** · Tested fresh visits, hard reload, repeated refresh, centering, cleanup, skip, reduced motion, disabled CSS animation and missing image. A separate normal-motion check measured login bounds and centered intro across the 11 widths, with an observer during internal PIN lock, unlock and onboarding at 390 px. Automated axe scans covered login, both menus, mobile dialogs and drawers, and the 11 add-on states. Checks included keyboard focus, form errors, touch targets and contrast. These checks do not certify WCAG compliance.
+
+## Final execution
+
+| Check | Final result |
+|---|---|
+| `npm.cmd run typecheck` | Passed |
+| `npm.cmd run lint` | Passed |
+| `npm.cmd test` | 22 passed in 2 files including domain and store integration |
+| `npm.cmd run build` | Passed, Vite 5.30 s, initial JavaScript 135.99 kB gzip and CSS 8.71 kB gzip |
+| `npm.cmd run e2e` | 38 passed in 1.6 minutes on Chromium, including the revised PIN retry test |
+| Edge 159 smoke check | 11 intro and login sizes, internal lock, unlock and first login passed |
+| Git | Reviewed status, tracked diff statistics, untracked paths and staged set. Whitespace check passed. |
+
+No page-wide horizontal overflow, inaccessible action or unresolved overlap was found in the tested views. The additional 35-route control check at 320, 768, 1024 and 1440 px flagged only the decorative wave inside the wallet mask. The wallet controls remained in bounds. Console monitoring found no warnings or errors in the monitored sweeps. Local smoke samples measured LCP of 216 ms on login and 144 ms on the client dashboard. These are local observations.
+
+## Release boundaries and files
+
+- Reviewed the [file inventory](add-on-requirements.md#file-inventory), including the shared UI, sessions, store, product snapshots, portal components, focused regression tests and captures. The existing versioned demo store and migration preserve fixture relationships. No dependency, original logo or intro asset changes. All 24 ignore probes passed. The two credential-pattern matches were synthetic sample prefixes. No real secrets, source documents, environment files, dependency trees or build artifacts were found among candidate paths.
+- Physical phones, actual software keyboards, installed PWA termination, Safari/WebKit, Firefox and assistive technology were not tested. Both tested browsers use Chromium. Visibility and keyboard-height changes were simulated. True empty attendance cannot be reached through normal admin sign-in because the sign-in itself creates a record. Empty filter results were tested.
+- [Pending client decisions](open-questions.md) include token reversals, attendance policy, schedule override scope, the selling-side definition, history eligibility, PIN change and expiry rules. The demo uses 24 hours and five attempts. Custom passwords and PINs stay in memory. A temporary practice code is used after reload. Browser storage is editable and simultaneous cross-tab writes can race. Production authentication, external messages and financial transactions remain outside this demonstration.
+- Ready for review of the demonstration build. The corrected PDF and open decisions still need confirmation for client sign-off. No staging, commit, push or deployment. Suggested commit message is `feat: add SSTT token management, attendance, rate history and mobile PIN demo flows`.
+
+---
+
+## Earlier Phase 1.1 QA · 18 December 2026
+
+## Scope and baseline
+
+Started on clean main at `82a9669`. The exact corrected PDF and AGENTS.md were missing. Both pages of the available add-on specification, the original rules PDF and the user's corrected instructions were compared against the [requirements and walkthrough](add-on-requirements.md). The original reference files were left untouched.
+
+| Local command | Baseline | Phase 1.1 |
+|---|---|---|
+| npm.cmd run typecheck | Passed | Passed |
+| npm.cmd run lint | Passed | Passed |
+| npm.cmd test | 11 passed | 21 passed |
+| npm.cmd run build | Passed, Vite 5.94 s | Passed, Vite 5.66 s, initial JS 135.45 kB gzip, CSS 8.60 kB gzip |
+| npm.cmd run e2e | 31 passed | 37 passed |
+
+No baseline failures. The intermediate session test assumed that reloading a client without a PIN would restore access. The test now distinguishes an existing tab navigating between pages from a reload requiring sign-in. The original refresh tests still verify introduction cleanup and balance visibility after re-entry. Enrolled clients have separate reopen and retry tests. Visual review led to keeping order IDs together, tightening the token editor and removing a stale creation toast on onboarding.
+
+## Verification and captures
+
+- [Inventory](screens/phase11-saved-390.png), [edit and confirm](screens/phase11-token-edit-1440.png), [used orders](screens/phase11-used-1440.png). Verified counts, keyboard selection, cancellation before save, manual provenance, reservation labels, eligibility, guarded edits, original routing, unused returns, consumed exclusions and reload.
+- [AED note](screens/phase11-aed-390.png), [Attendance](screens/phase11-attendance-390.png), [Go Live Now](screens/phase11-override-1440.png). Verified role isolation, login and end events, targeted logout, expiry and revocation, role/date/search filters, paired client and admin tabs, operating boundaries, holidays, override changes and local help.
+- [Admin rates](screens/phase11-rates-admin-1440.png), [client history](screens/phase11-rates-client-390.png). Verified batch and single saves, product editor, failed writes, equal timestamps, numeric normalization, opposite-side and slab edits, reversion, newly published columns, historical names and missing values. Actor names are omitted from the client table.
+- [Client creation](screens/phase11-client-create-390.png), [onboarding](screens/phase11-onboarding-390.png), [unlock](screens/phase11-unlock-390.png). Tested leading zeros, invalid lengths and characters, masked summary, optional PIN replacement, password change, mismatch, old PIN rejection, background lock, new tab, direct routes, five attempts across reloads, logout, recovery and storage checks. Captures were taken with empty credential fields.
+- [Login](screens/login-390.png), [client dashboard](screens/client-home-1440.png), [client list](screens/admin-clients-390.png). Regression coverage includes mobile credit and safe-area emulation, Royal Awakening, reduced motion, navigation, domestic date filtering, wallet, ledger and PDF checks, commissions, groups, notices, chat, order cancellation and product pricing.
+
+Playwright Chromium exercised 36 routes and representative views at 11 sizes, including 1280 × 800. The [add-on tests](../tests/addons.spec.ts) also measured 11 feature states at 320 × 568, 360 × 640, 375 × 667, 390 × 844, 412 × 915, 430 × 932, 768 × 1024, 1024 × 768, 1440 × 940 and 1920 × 1080. No page-wide overflow or console errors were detected in these checks. The comparison table scrolls locally. Axe checks passed on tested views. Touch testing included a shortened 320 × 252 viewport and a native calendar opened from rate history. Local smoke samples measured login LCP at 216 ms and client dashboard LCP at 176 ms. These are local observations only.
+
+## Limits and Git
+
+Physical phones, real keyboards, installed PWA termination, other browser engines and assistive technology were not tested for this phase. Background behavior used a simulated visibility event. No production identity, financial operation, credential delivery, messaging, market feed or server audit is implemented. Passwords and custom PINs are memory-only. Demo markers are editable, and practice codes are intentionally available for rehearsal. [Policy decisions](open-questions.md) remain provisional.
+
+All 24 exclusion probes passed. Two credential-pattern candidates were reviewed and both were inert sample prefixes. The scan found no actual credential, old branding variant or unexpected asset in the candidate files. No dependency, logo, intro or external integration changes were made. Nothing was staged, committed, pushed or deployed.
+
+---
+
+## Historical verification · 17 December 2026
+
+The earlier report below describes the pre-add-on application. Its counts, Git state, session rules and support schedule are superseded by the Phase 1.1 report above.
 
 **Ready for initial commit review.** The final production preview passed the checks below. Financial actions still use fictional records in the browser. No live integrations were added.
 

@@ -62,6 +62,9 @@ function sample(
 }
 export function seed(): Data {
   return {
+    schema: 2,
+    attendance: [],
+    history: [],
     revision: 'initial',
     settings: {
       day: at.slice(0, 10),

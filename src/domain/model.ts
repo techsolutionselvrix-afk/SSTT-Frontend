@@ -1,3 +1,4 @@
+import { uuidV4 } from './uuid'
 export const sides = ['Buy', 'Sell'] as const
 export type Side = (typeof sides)[number]
 // Immutable business perspective. A client buy is always a company sale.
@@ -55,6 +56,9 @@ export type Person = {
   first: boolean
   stars: string[]
   hideBalance?: boolean
+  quickUnlock?: boolean
+  pinRevision?: number
+  passwordSet?: boolean
   epoch: number
 }
 export type Group = { id: Id<'group'>; name: string; holder: string; email: string; mobile: string }
@@ -91,7 +95,15 @@ export type Token = {
   pool: string
   order?: string
   used?: boolean
+  events?: TokenEvent[]
+  version?: number
   returned?: boolean
+}
+export type TokenEvent = {
+  at: string
+  action: 'Reserved' | 'Consumed' | 'Used by Admin' | 'Returned' | 'Edited' | 'Created'
+  actor?: string
+  order?: string
 }
 export type Entry = {
   id: Id<'entry'>
@@ -133,8 +145,38 @@ export type Settings = {
   contact: string
   advance: number
 }
-export type Session = { role: 'admin' | 'client'; id: string; epoch: number; locked?: boolean }
+export type EndReason =
+  | 'Signed out'
+  | 'Password changed'
+  | 'Admin lock'
+  | 'Password reset'
+  | 'PIN changed'
+  | 'Expired'
+  | 'Retry limit'
+export type AttendanceRow = {
+  id: string
+  user: string
+  name: string
+  role: Session['role']
+  failures?: number
+  expires?: number
+  login: { id: string; at: string }
+  end?: { id: string; at: string; reason: EndReason }
+}
+export type Session = {
+  role: 'admin' | 'client'
+  id: string
+  epoch: number
+  locked?: boolean
+  sessionId: string
+  version: 2
+  expires: number
+}
 export type Data = {
+  schema: 2
+  attendance: AttendanceRow[]
+  resume?: Session
+  history: import('./rates').RateSnapshot[]
   products: Product[]
   clients: Person[]
   groups: Group[]
@@ -205,7 +247,7 @@ export const dateLabel = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   }) + ' IST'
-export const uid = (prefix: string) => prefix + '-' + crypto.randomUUID().slice(0, 8).toUpperCase()
+export const uid = (prefix: string) => prefix + '-' + uuidV4().slice(0, 8).toUpperCase()
 export function check(ok: unknown, msg: string): asserts ok {
   if (!ok) throw Error(msg)
 }
@@ -238,12 +280,20 @@ export function regular(s: Settings) {
     s.time < s.closes
   )
 }
+export function availability(s: Settings) {
+  return !s.enabled ? 'Paused' : s.override ? 'Override active' : regular(s) ? 'Open' : 'Closed'
+}
+export function isOpen(s: Settings) {
+  const state = availability(s)
+  return state === 'Open' || state === 'Override active'
+}
 export function block(s: Settings, c?: Person, p?: Product, side?: Side) {
   if (c?.locked) return 'Login locked'
   if (!s.enabled) return 'Platform paused'
   if (p && p.state !== 'Live') return 'Product unavailable'
   if (p && side && (!p[side].direct || p.flow === 'Quote only')) return 'Contact support for this quote'
-  if (!regular(s) && !s.override) return 'Closed outside operating hours'
+  if (p && side && (!Number.isSafeInteger(p[side].base) || p[side].base <= 0)) return 'Rate unavailable'
+  if (!isOpen(s)) return 'Closed outside operating hours'
   return ''
 }
 export function effective(a: Price, r: Slab) {
