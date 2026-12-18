@@ -1,3 +1,4 @@
+import { Rate, StockIndicator } from './availability'
 import { RateHistory } from './RateHistory'
 import { additionalNotes } from '../domain/addons'
 import { useEffect, useState, useRef } from 'react'
@@ -53,6 +54,7 @@ import {
   company,
   steps,
   reviewer,
+  reviewBlock,
   cities,
   proofLabel,
   type Product,
@@ -212,20 +214,26 @@ function Board({ compact = false }: { compact?: boolean }) {
                     <Coin id={p.id} />
                     <div>
                       <b>{p.id}</b>
-                      <small className={p.state === 'Suspended' ? 'suspension' : ''}>
-                        {p.state === 'Suspended' ? 'Suspended' : p.name}
-                      </small>
+                      <small>{p.name}</small>
                     </div>
                   </div>
                   {sides.map((side) => (
-                    <b key={side}>{price(p[side].base, p.precision)}</b>
+                    <Rate key={side} p={p} value={p[side].base} />
                   ))}
                   <ChevronRight />
+                  <span className="board-stock">
+                    <StockIndicator stock={p.stock} />
+                    {(p.reviewRequired || p.state === 'Suspended') && (
+                      <span className="suspension">
+                        {p.state === 'Suspended' ? 'Rate suspended' : 'Review required'}
+                      </span>
+                    )}
+                  </span>
                 </Link>
                 {!compact && (
                   <div className="sub">
                     <small>
-                      {block(d.settings, c, p) || p.state} · {p.flow} · INR per {p.unit} · {dateLabel(p.at)}
+                      {block(d.settings, c) || p.flow} · INR per {p.unit} · {dateLabel(p.at)}
                     </small>
                     <details>
                       <summary>View slabs</summary>
@@ -256,10 +264,15 @@ export function Slabs({ p }: { p: Product }) {
                 {number(r.min)}
                 {r.max === null ? '+' : ' – ' + number(r.max)}
               </span>
-              <b>{r.enabled ? price(effective(p[side], r), p.precision) : 'Disabled'}</b>
+              {r.enabled ? <Rate p={p} value={effective(p[side], r)} /> : <b>Disabled</b>}
             </div>
           ))}
-          {!p[side].slabs.length && <p>Base · {price(p[side].base, p.precision)}</p>}
+          {!p[side].slabs.length && (
+            <div className="row">
+              <span>Base</span>
+              <Rate p={p} value={p[side].base} />
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -295,12 +308,17 @@ function ProductView({ p }: { p: Product }) {
         <p>
           INR per {p.unit} · {dateLabel(p.at)}
         </p>
-        <div className="pair">
+        <div className="pair product-sides">
           {sides.map((x) => (
             <button key={x} aria-pressed={side === x} onClick={() => set(x)}>
-              {x} {price(p[x].base, p.precision)}
+              {x} <Rate p={p} value={p[x].base} />
             </button>
           ))}
+        </div>
+        <div className="line">
+          <StockIndicator stock={p.stock} />
+          {p.state === 'Suspended' && <span className="suspension">Rate suspended</span>}
+          {p.reviewRequired && <small>Pending admin review</small>}
         </div>
         <ProductNote text={p.note} />
       </section>
@@ -336,7 +354,7 @@ export function Request({ kind, p }: { kind: Order['kind']; p?: Product }) {
     nav = useNavigate(),
     [preview, set] = useState<{ r: RequestInput; rate: number; total: number }>(),
     [weight, w] = useState(false)
-  const unavailable = block(d.settings, c, p, p ? (kind as Side) : undefined),
+  const unavailable = block(d.settings, c, p, kind === 'Buy' || kind === 'Sell' ? kind : undefined),
     dom = kind === 'Domestic',
     review = dom || p?.flow === 'Review'
   const stale = preview && preview.r.revision !== (p?.revision ?? 0)
@@ -580,6 +598,7 @@ export function Detail({ id }: { id: string }) {
   const o = d.orders.find((x) => x.id === id && (admin || x.client === c.id))
   if (!o) return <Empty>Request unavailable.</Empty>
   const { stage, token } = o,
+    unavailable = reviewBlock(d, o),
     active = !['Complete', 'Cancelled'].includes(stage),
     can = active && (admin ? 'admin' : 'client') === reviewer(stage)
   const label = admin ? company[o.kind] : o.kind
@@ -676,6 +695,7 @@ export function Detail({ id }: { id: string }) {
       <section>
         <h2>{steps[stage]}</h2>
         <p>Fictional review only. No payment or delivery takes place.</p>
+        {unavailable && <p role="alert">{unavailable}</p>}
         {can && (
           <Form
             key={stage}
@@ -691,6 +711,7 @@ export function Detail({ id }: { id: string }) {
                       : 'Confirm review'
             }
             disabled={
+              !!unavailable ||
               (['Receipt', 'Delivery'].includes(stage) && input !== 'Sample') ||
               (stage === 'Scanner' && input !== 'Match')
             }
@@ -774,12 +795,14 @@ export default function Trade() {
     root = useLocation().pathname.split('/')[2]
   if (root === 'home') return <Home />
   if (root === 'products') {
-    const p = d.products.find((p) => p.id === id && p.state !== 'Draft')
+    const p = d.products.find((p) => !p.deleted && p.id === id && p.state !== 'Draft')
     return id ? (
       p ? (
-        <ProductView p={p} />
+        <ProductView key={p.id} p={p} />
       ) : (
-        <Empty>Product unavailable.</Empty>
+        <Empty>
+          Product unavailable. <Link to="/client/products">All products</Link>
+        </Empty>
       )
     ) : (
       <>

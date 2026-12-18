@@ -20,6 +20,7 @@ import {
   validDay,
   afterHours,
   escalation,
+  supportStart,
   unread,
   availability,
   isOpen,
@@ -146,9 +147,7 @@ function Support() {
     mobile = useMobile()
   useEffect(() => {
     if (!isOpen(d.settings)) return
-    const start = d.messages.findLast(
-      (m) => m.client === id && (m.by === 'Admin' || m.start !== undefined),
-    )?.start
+    const start = supportStart(d.messages, id)
     if (start === undefined) return
     const elapsed = Date.now() + d.settings.advance * 60000 - start
     const until = (elapsed < 600000 ? 600000 : 1200000) - elapsed

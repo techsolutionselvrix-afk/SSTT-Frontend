@@ -2,8 +2,13 @@ export const randomUnavailable =
   'Secure random numbers are unavailable. Open SSTT in an updated browser over HTTPS and try again.'
 
 export function canGenerateUuid() {
-  const source = globalThis.crypto
-  return typeof source?.randomUUID === 'function' || typeof source?.getRandomValues === 'function'
+  // Test the provider before restoring a session that may need an immediate expiry event.
+  try {
+    uuidV4()
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function uuidV4(): string {

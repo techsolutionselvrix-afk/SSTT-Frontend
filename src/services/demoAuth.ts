@@ -1,7 +1,10 @@
 import { uuidV4 } from '../domain/uuid'
+import { validPin } from '../domain/credentials'
 import { check } from '../domain/model'
 
-export const validPin = (value: string) => /^[0-9]{4}$/.test(value)
+export function generateDemoCredentials() {
+  return { password: 'Demo-' + uuidV4().slice(0, 13), pin: practiceCode() }
+}
 export function practiceCode() {
   // Use only random bits, before the version and variant fields.
   let value

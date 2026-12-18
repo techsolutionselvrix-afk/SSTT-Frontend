@@ -135,7 +135,7 @@ it('maps perspectives, enforces evidence and single completion, never calculates
   expect(d().tokens.find((t) => t.order === id)?.used).toBe(true)
   expect(d().commissions).toEqual(seed().commissions)
 })
-it('releases unused references once and guards ownership', async () => {
+it('retains cancelled references without assigning them again and guards ownership', async () => {
   const { a, d, login } = store()
   await login()
   const id = await a.orders.submit(order),
@@ -152,7 +152,8 @@ it('releases unused references once and guards ownership', async () => {
   await login()
   await a.orders.submit({ ...order, id: 'x' })
   await a.orders.submit({ ...order, id: 'y' })
-  expect(d().orders[1].token).toBe(token)
+  expect(d().orders[1].token).not.toBe(token)
+  expect(d().orders[1].token).not.toBe(d().orders[0].token)
   expect(d().orders[0].token).not.toBe(token)
 })
 it('requires reviewed quote, acceptance and evidence for city flows', async () => {

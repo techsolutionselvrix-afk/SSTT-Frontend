@@ -15,7 +15,9 @@ export function RateHistory() {
     </button>
   )
   if (!shown) return <div className="history">{toggle}</div>
-  const columns = new Map(d.products.filter((p) => p.state !== 'Draft').map((p) => [p.id, p.name]))
+  const columns = new Map(
+    d.products.filter((p) => !p.deleted && p.state !== 'Draft').map((p) => [p.id, p.name]),
+  )
   for (const row of d.history)
     for (const [id, rate] of Object.entries(row.rates)) if (!columns.has(id)) columns.set(id, rate.name)
   const rows = d.history.filter((r) => r.at.startsWith(day))

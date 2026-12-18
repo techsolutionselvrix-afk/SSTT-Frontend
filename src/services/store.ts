@@ -1,6 +1,7 @@
 import {
   check,
   uid,
+  cloneDemo,
   stamp,
   block,
   validate,
@@ -8,6 +9,7 @@ import {
   flows,
   steps,
   reviewer,
+  reviewBlock,
   balance,
   cities,
   isOpen,
@@ -30,10 +32,12 @@ import {
   type Settings,
 } from '../domain/model'
 import { available, instant, recordToken, migrate, tokenStatus } from '../domain/addons'
-import { demoAuth, validPin } from './demoAuth'
+import { demoAuth } from './demoAuth'
+import { passwordIssue, validPin, nameIssue, mobileIssue, emailIssue } from '../domain/credentials'
 import { policy } from '../domain/addons'
 import { startSession, endSessions, expireSessions, matchesSession } from '../domain/sessions'
 import { canGenerateUuid, randomUnavailable } from '../domain/uuid'
+import { moveToTrash, restoreItem, approveProduct, validateToken, type ItemRef } from '../domain/trash'
 import { applyProducts } from '../domain/rates'
 import { seed } from '../domain/seed'
 const key = 'sstt.demo.v1'
@@ -75,8 +79,9 @@ function read(port?: StoragePort): Data {
       d.clients.length &&
       d.settings.time
     ) {
+      migrate(d)
       d.products.forEach(validate)
-      return migrate(d)
+      return d
     }
   } catch {
     /* A malformed or future snapshot must not be overwritten on sign-in. */
@@ -92,7 +97,7 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
   try {
     const raw = tab?.getItem(key)
     const previous: Session | undefined = raw ? JSON.parse(raw) : data.resume
-    if (!canGenerateUuid()) signInHint = randomUnavailable
+    if (previous && !canGenerateUuid()) signInHint = randomUnavailable
     else if (previous && matchesSession(data, previous)) {
       if (previous.role === 'admin' && raw) session = previous
       else if (previous.role === 'client') {
@@ -166,7 +171,7 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
       const latest = read(port)
       if (latest.revision !== data.revision) refresh(latest)
     }
-    return structuredClone(data)
+    return cloneDemo(data)
   }
   function endCurrent(reason: 'Signed out' | 'Expired' | 'Retry limit') {
     if (!session) return
@@ -224,7 +229,7 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
         throw Error('Demo changed. Review the latest records and retry.')
       }
     }
-    const d = structuredClone(data),
+    const d = cloneDemo(data),
       result = fn(d, s)
     d.audit.unshift({ at: stamp(d.settings), text: s.id + ' · ' + label })
     publish(d)
@@ -271,9 +276,8 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
     o.token = token.id
   }
   function contact(x: { mobile: string; email?: string }) {
-    check(/^DEMO-\d{2,6}$/.test(x.mobile), 'Use a fictional mobile such as DEMO-123.')
-    if (x.email !== undefined)
-      check(/^[\w.-]+@example\.(invalid|com|org)$/i.test(x.email), 'Use an example.invalid address.')
+    const issue = mobileIssue(x.mobile) || (x.email === undefined ? '' : emailIssue(x.email))
+    check(!issue, issue)
   }
   expire()
   emit()
@@ -316,14 +320,18 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
             [c.id, c.name].some((n) => n.toLowerCase() === id.trim().toLowerCase()),
           )
           check(c && !c.locked, 'Unknown or locked demo account.')
-          if (password !== undefined)
+          if (password !== undefined) {
+            const issue = passwordIssue(password)
+            check(!issue, issue)
             check(
-              (passwords.has(c.id)
+              passwords.has(c.id)
                 ? passwords.get(c.id) === password
-                : c.passwordSet && adapter.loginPractice.get(c.id) === password) && password.length,
-              'Invalid demo credentials. Use demo access for sample accounts.',
+                : c.passwordSet && adapter.loginPractice.get(c.id) === password,
+              c.passwordSet && !passwords.has(c.id) && !adapter.loginPractice.has(c.id)
+                ? 'After a reload, choose your profile under First login & other profiles for a practice password.'
+                : 'Incorrect demo password. Check capitalization and spaces.',
             )
-          else
+          } else
             check(
               !c.passwordSet && !passwords.has(c.id),
               'Enter the password set in this tab or use a practice password from Demo profiles.',
@@ -354,10 +362,9 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
       async password(value: string, current: string, newPin?: string) {
         if (newPin !== undefined) check(validPin(newPin), 'Enter exactly four digits for your new PIN.')
         const s = guard('client', true)
-        check(
-          value.length >= 8 && value !== passwords.get(s.id),
-          'Choose a different demo password of at least 8 characters.',
-        )
+        const issue = passwordIssue(value)
+        check(!issue, issue)
+        check(value !== passwords.get(s.id), 'Choose a different demo password.')
         check(
           client().first || !passwords.has(s.id) || current === passwords.get(s.id),
           'Incorrect current password.',
@@ -369,7 +376,10 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
             const person = client(d)
             person.first = false
             person.passwordSet = true
-            if (newPin !== undefined) person.quickUnlock = true
+            if (newPin !== undefined) {
+              person.quickUnlock = true
+              person.pinRevision = (person.pinRevision ?? 0) + 1
+            }
             person.epoch++
             endSessions(d, 'Password changed', now(), { user: s.id })
           },
@@ -432,7 +442,13 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
         emit()
       },
     },
+    trash: {
+      remove: (ref: ItemRef) => admin('Moved to Trash Bin · ' + ref.id, (d) => moveToTrash(d, ref, now())),
+      restore: (ref: ItemRef) => admin('Restored · ' + ref.id, (d) => restoreItem(d, ref, now())),
+    },
     catalog: {
+      approve: (p: Product) =>
+        admin('Reviewed restored product · ' + p.id, (d) => approveProduct(d, p.id, p.revision)),
       save: (p: Product) => admin('Saved ' + p.id, (d) => applyProducts(d, [p], now())),
       saveMany: (products: Product[]) =>
         admin('Saved rates · ' + products.map((p) => p.id).join(', '), (d) =>
@@ -440,6 +456,10 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
         ),
       star: (id: string) =>
         change('client', 'Favourites', (d) => {
+          check(
+            d.products.some((p) => p.id === id && !p.deleted && p.state !== 'Draft'),
+            'Product unavailable',
+          )
           const c = client(d)
           c.stars = c.stars.includes(id) ? c.stars.filter((x) => x !== id) : [...c.stars, id]
         }),
@@ -451,10 +471,10 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
           const { kind, quantity } = r,
             isTrade = kind === 'Buy' || kind === 'Sell'
           const p = isTrade ? d.products.find((x) => x.id === r.product) : undefined
-          check(!isTrade || (p && p.revision === r.revision), 'Quote changed. Review again.')
           check(!r.weight || kind === 'Domestic', 'Weight applies only to domestic requests.')
           const unavailable = block(d.settings, client(d), p, isTrade ? kind : undefined)
           check(!unavailable, unavailable)
+          check(!isTrade || (p && p.revision === r.revision), 'Quote changed. Review again.')
           const flow = p?.flow ?? (kind === 'Refill' ? 'Wallet' : 'Review')
           check(Number.isSafeInteger(quantity) && quantity > 0, 'Supply a positive amount.')
           let context = ''
@@ -510,6 +530,8 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
           )
           const actor = reviewer(expected)
           check(s.role === actor && (actor === 'admin' || o.client === s.id), 'Wrong reviewer.')
+          const unavailable = reviewBlock(d, o)
+          check(!unavailable, unavailable)
           if (expected === 'Quote') {
             check(
               input.trim() && charge !== undefined && Number.isSafeInteger(charge) && charge >= 0,
@@ -604,17 +626,8 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
       save: async (c: Person, password?: string, issuedPin?: string) => {
         await admin('Client ' + c.id, (d) => {
           contact(c)
-          check(
-            /^[a-z][\w .-]{2,39}$/i.test(c.name) &&
-              c.name === c.name.trim() &&
-              !d.clients.some(
-                (x) =>
-                  x.id.toLowerCase() === c.name.toLowerCase() ||
-                  (x.id !== c.id && x.name.toLowerCase() === c.name.toLowerCase()),
-              ) &&
-              c.name.toUpperCase() !== 'ADMIN',
-            'Choose a unique username starting with a letter.',
-          )
+          const issue = nameIssue(c.name, d.clients, c.id)
+          check(!issue, issue)
           check(
             d.groups.some((g) => g.id === c.group) &&
               d.groups.some((g) => g.id === c.referrer) &&
@@ -623,7 +636,13 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
           )
           const old = d.clients.find((x) => x.id === c.id)
           if (old) {
-            check(!password && c.epoch === old.epoch && c.locked === old.locked, 'Reopen the client.')
+            check(
+              password === undefined &&
+                issuedPin === undefined &&
+                c.epoch === old.epoch &&
+                c.locked === old.locked,
+              'Reopen the client.',
+            )
             Object.assign(old, c, {
               stars: old.stars,
               hideBalance: old.hideBalance,
@@ -632,7 +651,15 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
               passwordSet: old.passwordSet,
             })
           } else {
-            check(password && password.length >= 8, 'Set an initial password.')
+            const error = passwordIssue(password)
+            check(!error, error)
+            check(
+              !d.clients.some(
+                (x) =>
+                  x.name.toLowerCase() === c.id.toLowerCase() || x.id.toLowerCase() === c.id.toLowerCase(),
+              ),
+              'User ID already taken. Try again.',
+            )
             check(
               issuedPin !== undefined && validPin(issuedPin),
               'Enter an initial PIN of exactly four digits.',
@@ -654,7 +681,8 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
           c.epoch++
         }),
       reset: async (id: string, password: string) => {
-        check(password.length >= 8, 'Use at least eight characters.')
+        const issue = passwordIssue(password)
+        check(!issue, issue)
         await admin('Password reset ' + id, (d) => {
           const c = client(d, id)
           c.first = true
@@ -692,25 +720,13 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
     tokens: {
       save: (t: Token, editing = false, manual = false) =>
         admin('Token ' + t.id, (d) => {
-          contact(t)
-          check(
-            /^DEMO-[A-Z0-9-]+$/.test(t.serial) &&
-              !d.tokens.some((x) => x.id !== t.id && x.serial === t.serial),
-            'Use a unique DEMO- serial.',
-          )
-          check(
-            Number.isSafeInteger(t.amount) &&
-              t.amount > 0 &&
-              t.name.trim() &&
-              t.denomination.trim() &&
-              cities.includes(t.city) &&
-              pools.includes(t.pool) &&
-              d.products.some((p) => p.id === t.product && p.flow !== 'Quote only'),
-            'Check product, pool and amount.',
-          )
+          validateToken(d, t)
           const old = d.tokens.find((x) => x.id === t.id)
           check(Boolean(old) === editing, 'Duplicate or missing token ID.')
-          check(!old?.order && !old?.used, 'Used or reserved records cannot change.')
+          check(
+            !old?.deleted && !old?.returned && !old?.order && !old?.used,
+            'Used or reserved records cannot change.',
+          )
           check((old?.version ?? 0) === (t.version ?? 0), 'Token changed. Reopen the editor.')
           check(
             !manual || (old && available(old) && t.pool === pools[0]),
@@ -754,7 +770,7 @@ export function createStore(port?: StoragePort, tab?: StoragePort, now = Date.no
           const answer =
             text === 'When are requests open?'
               ? hoursText(d.settings)
-              : Object.hasOwn(faq, text)
+              : Object.prototype.hasOwnProperty.call(faq, text)
                 ? faq[text as keyof typeof faq]
                 : undefined
           const open = isOpen(d.settings)

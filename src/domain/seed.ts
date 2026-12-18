@@ -24,6 +24,7 @@ function product(
     Sell,
     note,
     state: 'Live',
+    stock: 'In stock',
     revision: 1,
     precision: 2,
     unit: id,

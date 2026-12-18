@@ -10,6 +10,7 @@ import logo from './assets/sstt.jpeg'
 import './style.css'
 import { BrandIntro } from './app/BrandIntro'
 const Trade = lazy(() => import('./features/trade')),
+  TrashBin = lazy(() => import('./features/TrashBin')),
   Admin = lazy(() => import('./features/admin')),
   Finance = lazy(() => import('./features/finance')),
   Attendance = lazy(() => import('./features/Attendance')),
@@ -244,6 +245,7 @@ function App() {
                     clients: People,
                     'clients/new': People,
                     tokens: People,
+                    trash: TrashBin,
                     attendance: Attendance,
                     commissions: Finance,
                     accounts: Finance,

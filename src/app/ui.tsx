@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useId,
@@ -11,6 +13,7 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, X, Search, Eye, EyeOff } from 'lucide-react'
+import { pinPattern } from '../domain/credentials'
 import { createStore } from '../services/store'
 import {
   type Product,
@@ -126,6 +129,7 @@ export function Toast() {
   )
 }
 export type Fields = Record<string, string>
+const Validation = createContext<Fields>({})
 export function Form({
   children,
   save,
@@ -133,6 +137,7 @@ export function Form({
   done,
   disabled = false,
   success,
+  validate,
   className = 'stack',
 }: {
   children: ReactNode
@@ -141,14 +146,45 @@ export function Form({
   done?: () => void
   disabled?: boolean
   success?: string
+  validate?: (fields: Fields) => Fields
   className?: string
 }) {
   const { run, busy, error, clearError } = useTask()
+  const [errors, setErrors] = useState<Fields>({})
+  const touched = useRef(new Set<string>())
+  function inspect(form: HTMLFormElement, target?: EventTarget, blur = false) {
+    const fields = Object.fromEntries(new FormData(form)) as Fields
+    if (!validate) return fields
+    const issues = validate(fields)
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+      if (blur) touched.current.add(target.name)
+      if (fields.confirm && ['password', 'next'].includes(target.name)) touched.current.add('confirm')
+      if (fields.confirmPin && target.name === 'newPin') touched.current.add('confirmPin')
+    }
+    const messages: Fields = {}
+    let first: HTMLElement | undefined
+    for (const field of form.elements) {
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement) || !field.name) continue
+      if (!target) touched.current.add(field.name)
+      const message = issues[field.name] || field.validationMessage
+      if (message && touched.current.has(field.name)) {
+        messages[field.name] = message
+        first ??= field
+      }
+    }
+    setErrors(messages)
+    if (!target && first) {
+      clearError()
+      first.focus()
+      return
+    }
+    return fields
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy || disabled) return
-    const form = e.currentTarget
-    const fields = Object.fromEntries(new FormData(form)) as Fields
+    const fields = inspect(e.currentTarget)
+    if (!fields) return
     if (await run(() => save(fields), success)) done?.()
   }
   return (
@@ -156,9 +192,32 @@ export function Form({
       className={className}
       onSubmit={submit}
       onInvalid={clearError}
-      onInput={error ? clearError : undefined}
+      noValidate={!!validate}
+      onInput={
+        validate
+          ? (e) => {
+              clearError()
+              inspect(e.currentTarget, e.target)
+            }
+          : error
+            ? clearError
+            : undefined
+      }
+      onBlur={
+        validate
+          ? (e) => {
+              if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)
+                inspect(e.currentTarget, e.target, true)
+            }
+          : undefined
+      }
+      onReset={() => {
+        clearError()
+        touched.current.clear()
+        setErrors({})
+      }}
     >
-      {children}
+      <Validation.Provider value={errors}>{children}</Validation.Provider>
       {error}
       <button className="primary" disabled={busy || disabled}>
         {label}
@@ -225,6 +284,7 @@ export function Field({
   options,
   type = 'text',
   hint,
+  description,
   optional = false,
 }: {
   ref?: Ref<HTMLInputElement>
@@ -234,17 +294,24 @@ export function Field({
   options?: (string | { id: string; name: string })[]
   type?: string
   hint?: string
+  description?: string
   optional?: boolean
 }) {
   const [show, set] = useState(false)
-  const pin = label.includes('PIN')
+  const pin = type === 'pin'
+  const secret = pin || type === 'password'
+  const error = useContext(Validation)[name]
   const errorId = useId()
-  const [pinError, setPinError] = useState(false)
+  const hintId = useId()
+  const feedback = {
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : description ? hintId : undefined,
+  }
   return (
     <label>
       {label}
       {options ? (
-        <select name={name} defaultValue={value} required={!optional}>
+        <select {...feedback} name={name} defaultValue={value} required={!optional}>
           <option value="" disabled>
             Choose…
           </option>
@@ -259,13 +326,14 @@ export function Field({
           )}
         </select>
       ) : (
-        <span className="input">
+        <span className={secret ? 'input secret-input' : 'input'}>
           <input
+            {...feedback}
             ref={ref}
             aria-label={label}
             name={name}
             defaultValue={value}
-            type={show ? 'text' : type}
+            type={secret ? (show ? 'text' : 'password') : type}
             placeholder={hint}
             required={!optional}
             inputMode={
@@ -275,21 +343,15 @@ export function Field({
                   ? 'decimal'
                   : undefined
             }
-            pattern={pin ? '[0-9]{4}' : undefined}
-            title={pin ? 'Enter exactly four digits' : undefined}
-            aria-invalid={pinError || undefined}
-            aria-describedby={pinError ? errorId : undefined}
-            onInvalid={pin ? () => setPinError(true) : undefined}
-            onBlur={
-              pin
-                ? (e) => setPinError(!e.currentTarget.validity.valid && (pinError || !!e.currentTarget.value))
-                : undefined
+            pattern={pin ? pinPattern : undefined}
+            maxLength={secret ? undefined : 240}
+            autoComplete={
+              type === 'password' ? (name === 'current' ? 'current-password' : 'new-password') : 'off'
             }
-            onInput={pin && pinError ? (e) => setPinError(!e.currentTarget.validity.valid) : undefined}
-            maxLength={240}
-            autoComplete="off"
+            autoCapitalize={secret ? 'none' : undefined}
+            spellCheck={secret ? false : undefined}
           />
-          {type === 'password' && (
+          {secret && (
             <button
               className="icon"
               type="button"
@@ -301,9 +363,10 @@ export function Field({
           )}
         </span>
       )}
-      {pinError && (
+      {description && description !== error && <small id={hintId}>{description}</small>}
+      {error && (
         <small id={errorId} role="alert">
-          Enter exactly four digits (0–9).
+          {error}
         </small>
       )}
     </label>
@@ -454,7 +517,7 @@ export function OrderRow({ o }: { o: Order }) {
 }
 export const visible = (products: Product[], c: Person) =>
   products
-    .filter((p) => p.state !== 'Draft')
+    .filter((p) => !p.deleted && p.state !== 'Draft')
     .sort((a, b) => Number(c.stars.includes(b.id)) - Number(c.stars.includes(a.id)))
 export function Waves() {
   return (

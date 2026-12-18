@@ -30,6 +30,8 @@ import {
   type Slab,
   type Side,
 } from '../domain/model'
+import { StockControl, StockIndicator } from './availability'
+import { DeleteItem } from './TrashBin'
 import { RateHistory } from './RateHistory'
 import { Slabs } from './trade'
 const blank = { base: 100, robot: true, direct: true, slabs: [] }
@@ -45,17 +47,19 @@ const draft: Product = {
   revision: 0,
   precision: 2,
   state: 'Draft',
+  stock: 'In stock',
 }
 function Overview() {
   const { d } = useApp()
+  const active = d.products.filter((p) => !p.deleted)
   const queue = d.orders.filter((o) => reviewer(o.stage) === 'admin')
   const published = d.notices.filter((n) => n.published).length
   return (
     <>
       <div className="metrics">
         {[
-          ['Live products', d.products.filter((p) => p.state === 'Live').length, 'rates'],
-          ['Suspended', d.products.filter((p) => p.state === 'Suspended').length, 'products'],
+          ['Live products', active.filter((p) => !p.reviewRequired && p.state === 'Live').length, 'rates'],
+          ['Suspended', active.filter((p) => p.state === 'Suspended').length, 'products'],
           ['Clients / groups', d.clients.length + ' / ' + d.groups.length, 'clients'],
           [
             'Unread support',
@@ -87,13 +91,13 @@ function Overview() {
               Update rates <ArrowRight />
             </Link>
           </div>
-          {[...d.products]
+          {active
             .sort((a, b) => b.at.localeCompare(a.at))
             .map((p) => (
               <div className="record" key={p.id}>
                 <b>{p.id}</b>
                 <small className="grow">{dateLabel(p.at)}</small>
-                <Pill>{p.state}</Pill>
+                <Pill>{p.reviewRequired ? 'Review' : p.state}</Pill>
               </div>
             ))}
           <Link to="/admin/notices">
@@ -118,10 +122,12 @@ function Overview() {
 const fmt = (x: number, p: Product) => (x / 10 ** p.precision).toFixed(p.precision)
 function Editor({ p, close }: { p: Product; close: () => void }) {
   const [rows, set] = useState({ Buy: p.Buy.slabs, Sell: p.Sell.slabs }),
+    [stock, setStock] = useState(p.stock),
     [preview, show] = useState<Product>()
   function read(f: Fields) {
     const next = {
       ...p,
+      stock,
       name: f.name,
       id: f.code,
       unit: f.unit,
@@ -174,6 +180,13 @@ function Editor({ p, close }: { p: Product; close: () => void }) {
               options={['Standard', 'Review', 'Quote only']}
             />
           </div>
+          <StockControl
+            p={{ ...p, stock }}
+            onSelect={(v) => {
+              setStock(v)
+              show(undefined)
+            }}
+          />
           <label>
             Product note
             <textarea name="note" rows={2} maxLength={240} defaultValue={p.note} />
@@ -233,6 +246,7 @@ function Editor({ p, close }: { p: Product; close: () => void }) {
           <h3>
             {preview.id} · {preview.name}
           </h3>
+          <StockIndicator stock={preview.stock} />
           <Slabs p={preview} />
           {error}
           <button
@@ -257,13 +271,14 @@ function keyFor(r: Slab) {
   return keys.get(r)
 }
 function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => void }) {
-  const { run, error } = useTask(),
+  const { run, error, busy } = useTask(),
+    [review, reviewing] = useState(false),
     [dirty, set] = useState(false),
     [preview, show] = useState(false)
   const next = p.state === 'Live' ? 'Suspended' : 'Live',
     action = p.state === 'Draft' ? 'Go live' : p.state === 'Live' ? 'Suspend' : 'Resume'
   return (
-    <section>
+    <section className="product-card">
       <div className="row">
         <h2>
           {p.id} · {p.name}
@@ -273,6 +288,61 @@ function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => voi
       <small>
         {dateLabel(p.at)} · INR / {p.unit} · {p.flow}
       </small>
+      {quick ? (
+        <StockIndicator stock={p.stock} />
+      ) : (
+        <StockControl
+          p={p}
+          disabled={busy}
+          onSelect={(stock) => run(() => api.catalog.save({ ...p, stock }), p.id + ' · ' + stock)}
+        />
+      )}
+      {p.reviewRequired && (
+        <div className="review-required">
+          <b>Review required</b>
+          <small>Trading is paused after restoration.</small>
+          {!quick ? (
+            <button onClick={() => reviewing(true)}>Review product</button>
+          ) : (
+            <Link to="/admin/products">Review in Products</Link>
+          )}
+        </div>
+      )}
+      {!preview && !review && error}
+      {review && (
+        <Modal title={'Review restored product · ' + p.id} close={() => reviewing(false)}>
+          <h3>
+            {p.name} · {p.flow}
+          </h3>
+          <div className="line">
+            <Pill>{p.state}</Pill>
+            <StockIndicator stock={p.stock} />
+          </div>
+          <p>{p.note}</p>
+          {sides.map((side) => (
+            <b key={side}>
+              {side} · {price(p[side].base, p.precision)} ·{' '}
+              {p[side].direct ? 'Direct requests' : 'Quote only'}
+            </b>
+          ))}
+          <Slabs p={p} />
+          <p>
+            Approval clears the review hold. Stock, publication, rate and operating-hour restrictions still
+            apply.
+          </p>
+          {error}
+          <div className="confirm-actions">
+            <button onClick={() => reviewing(false)}>Cancel</button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => run(() => api.catalog.approve(p), p.id + ' reviewed')}
+            >
+              Approve product
+            </button>
+          </div>
+        </Modal>
+      )}
       {quick ? (
         <div onChange={() => set(true)}>
           <Form
@@ -308,9 +378,10 @@ function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => voi
           ))}
         </div>
       )}
-      <div className="line">
+      <div className="line product-actions">
         {!quick && <button onClick={edit}>Edit product</button>}
         <button onClick={() => show(true)}>{action}</button>
+        {!quick && <DeleteItem item={{ kind: 'Product', id: p.id, version: p.revision }} name={p.name} />}
       </div>
       {preview && (
         <Modal title={action + ' · ' + p.id} close={() => show(false)}>
@@ -318,6 +389,12 @@ function Rates({ p, quick, edit }: { p: Product; quick: boolean; edit: () => voi
             <p role="alert">Unsaved rate edits will be discarded. This action uses the last saved rates.</p>
           )}
           <p>{p.note}</p>
+          <StockIndicator stock={p.stock} />
+          <p>
+            {action === 'Suspend'
+              ? 'Both sides and all slab rates will be suspended.'
+              : 'Stock and any review requirements will stay unchanged.'}
+          </p>
           <Slabs p={p} />
           {error}
           <button
@@ -364,6 +441,7 @@ export default function Admin() {
   if (path === 'overview') return <Overview />
   const list = d.products.filter(
     (p) =>
+      !p.deleted &&
       (p.id + p.name).toLowerCase().includes(search.toLowerCase()) &&
       (filter === 'All' || p.state === filter) &&
       (!quick || p.state !== 'Draft'),
@@ -371,8 +449,15 @@ export default function Admin() {
   return (
     <>
       {quick && <RateHistory />}
-      {batch && <BatchRates products={batch} close={() => setBatch(undefined)} />}
-      <div className="line">
+      {batch &&
+        (batch.some((x) => d.products.find((p) => p.id === x.id)?.deleted) ? (
+          <Modal title="Product unavailable" close={() => setBatch(undefined)}>
+            A product moved to the Trash Bin. Reopen the rate editor.
+          </Modal>
+        ) : (
+          <BatchRates products={batch} close={() => setBatch(undefined)} />
+        ))}
+      <div className="line product-list-heading">
         <SearchBox value={search} set={find} />
         <Filter
           label="Product state"
@@ -398,7 +483,14 @@ export default function Admin() {
         ))}
       </div>
       {!list.length && <Empty />}
-      {edit && <Editor p={edit} close={() => open(undefined)} />}
+      {edit &&
+        (edit.id && d.products.find((p) => p.id === edit.id)?.deleted ? (
+          <Modal title="Product unavailable" close={() => open(undefined)}>
+            This product moved to the Trash Bin.
+          </Modal>
+        ) : (
+          <Editor p={edit} close={() => open(undefined)} />
+        ))}
     </>
   )
 }

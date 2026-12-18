@@ -31,7 +31,17 @@ export type Slab = { min: number; max: number | null; value: number; enabled: bo
 export type Price = { base: number; robot: boolean; direct: boolean; slabs: Slab[] }
 // Entity tags catch accidental cross-domain ID assignments while allowing fixture literals.
 type Id<Kind extends string> = string & { readonly __entity?: Kind }
-export type Product = {
+export const stockOptions = ['In stock', 'Out of stock'] as const
+export type Stock = (typeof stockOptions)[number]
+export type TrashKind = 'Product' | 'Saved Token' | 'Used Token'
+type ChangeStamp = { at: string; by: string }
+type Recoverable<K extends TrashKind> = {
+  deleted?: ChangeStamp & { kind: K; status: string }
+  restored?: ChangeStamp
+}
+export type Product = Recoverable<'Product'> & {
+  stock: Stock
+  reviewRequired?: boolean
   id: Id<'product'>
   name: string
   unit: string
@@ -82,7 +92,7 @@ export type Order = {
   note?: string
 }
 export const pools = ['Open Token', 'Wallet Balance Token', 'Direct Purchase Token']
-export type Token = {
+export type Token = Recoverable<'Saved Token' | 'Used Token'> & {
   id: Id<'token'>
   product: Id<'product'>
   denomination: string
@@ -247,6 +257,10 @@ export const dateLabel = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   }) + ' IST'
+// Data and Product are plain records persisted in the same JSON format.
+export function cloneDemo<T extends Data | Product>(value: T): T {
+  return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value))
+}
 export const uid = (prefix: string) => prefix + '-' + uuidV4().slice(0, 8).toUpperCase()
 export function check(ok: unknown, msg: string): asserts ok {
   if (!ok) throw Error(msg)
@@ -290,11 +304,36 @@ export function isOpen(s: Settings) {
 export function block(s: Settings, c?: Person, p?: Product, side?: Side) {
   if (c?.locked) return 'Login locked'
   if (!s.enabled) return 'Platform paused'
-  if (p && p.state !== 'Live') return 'Product unavailable'
+  if ((side && !p) || p?.deleted || p?.state === 'Draft') return 'Product unavailable'
+  if (p?.state === 'Suspended') return 'Rate suspended · Requests unavailable'
+  if (p?.reviewRequired) return 'Product unavailable pending admin review'
+  if (p && side === 'Buy' && p.stock !== 'In stock') return 'Product out of stock'
   if (p && side && (!p[side].direct || p.flow === 'Quote only')) return 'Contact support for this quote'
-  if (p && side && (!Number.isSafeInteger(p[side].base) || p[side].base <= 0)) return 'Rate unavailable'
+  if (p && side) {
+    const a = p[side]
+    if (
+      !Number.isSafeInteger(a.base) ||
+      a.base <= 0 ||
+      (a.slabs.length &&
+        !a.slabs.some((r) => r.enabled && Number.isSafeInteger(effective(a, r)) && effective(a, r) > 0))
+    )
+      return 'Rate unavailable'
+  }
   if (!isOpen(s)) return 'Closed outside operating hours'
   return ''
+}
+// An issued order keeps its agreed terms. A pending quote still needs an eligible product.
+export function reviewBlock(d: Data, o: Order) {
+  if ((o.kind !== 'Buy' && o.kind !== 'Sell') || (o.stage !== 'Agreement' && o.stage !== 'Quote')) return ''
+  const c = d.clients.find((x) => x.id === o.client)
+  return c
+    ? block(
+        d.settings,
+        c,
+        d.products.find((p) => p.id === o.product),
+        o.kind,
+      )
+    : 'Account unavailable'
 }
 export function effective(a: Price, r: Slab) {
   return a.robot ? a.base + r.value : r.value
@@ -303,6 +342,12 @@ export function validate(p: Product) {
   check(
     /^[A-Z][A-Z0-9-]{1,11}$/.test(p.id) && p.name.trim() && p.unit.trim(),
     'Use a unique uppercase identifier and supply a name and unit.',
+  )
+  check(
+    stockOptions.includes(p.stock) &&
+      ['Draft', 'Live', 'Suspended'].includes(p.state) &&
+      ['Quote only', 'Review', 'Standard'].includes(p.flow),
+    'Invalid product settings.',
   )
   check([2, 3, 4].includes(p.precision), 'Choose a rate precision.')
   for (const side of sides) {
@@ -317,7 +362,10 @@ export function validate(p: Product) {
           (r.max === null || (Number.isSafeInteger(r.max) && r.max >= r.min)),
         'Check slab boundaries. Ranges must be positive and cannot overlap.',
       )
-      check(Number.isSafeInteger(r.value) && effective(a, r) > 0, 'Slab rate must be positive.')
+      check(
+        Number.isSafeInteger(r.value) && Number.isSafeInteger(effective(a, r)) && effective(a, r) > 0,
+        'Slab rate must be positive.',
+      )
       end = r.max ?? Infinity
     }
   }
@@ -328,6 +376,7 @@ export function quote(p: Product, side: Side, q: number) {
     r = a.slabs.find((x) => x.enabled && x.min <= q && (x.max === null || x.max >= q))
   check(!a.slabs.length || r, 'Quantity must match an enabled slab.')
   const rate = r ? effective(a, r) : a.base
+  check(Number.isSafeInteger(rate) && rate > 0, 'Rate unavailable')
   const x = BigInt(rate) * BigInt(q),
     scale = 10n ** BigInt(p.precision - 2)
   const total = Number((x + scale / 2n) / scale)
@@ -349,10 +398,21 @@ export function balance(entries: Entry[], id: string) {
     0,
   )
 }
+export function supportStart(messages: Message[], client?: string) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (client !== undefined && message.client !== client) continue
+    if (message.by === 'Admin' || message.start !== undefined) return message.start
+  }
+}
 export function escalation(m: Message[], now: number) {
-  const start = m.findLast((x) => x.by === 'Admin' || x.start !== undefined)?.start
+  const start = supportStart(m)
   return start === undefined ? 0 : now - start >= 1200000 ? 20 : now - start >= 600000 ? 10 : 0
 }
 export function unread(ms: Message[]) {
-  return ms.slice(ms.findLastIndex((m) => m.by === 'Admin') + 1).filter((m) => m.by === 'Client').length
+  let count = 0
+  for (let i = ms.length - 1; i >= 0 && ms[i].by !== 'Admin'; i--) {
+    if (ms[i].by === 'Client') count++
+  }
+  return count
 }

@@ -1,4 +1,5 @@
 import {
+  Trash2,
   CalendarClock,
   LayoutGrid,
   ArrowLeftRight,
@@ -52,4 +53,5 @@ export const adminMenu: Item[] = [
   ['notices', 'Notice flyers', Megaphone, 'Communications'],
   ['support', 'Support inbox', Headphones],
   ['settings', 'Settings', Settings, 'Settings'],
+  ['trash', 'Trash Bin', Trash2],
 ]

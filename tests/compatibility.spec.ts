@@ -97,3 +97,22 @@ test('missing Web Crypto shows recovery guidance and prevents login', async ({ p
     expect(await page.evaluate(() => localStorage.getItem('sstt.demo.v1'))).toBeNull()
   }
 })
+
+test('older mobile APIs allow sign-in, dashboard rendering and cloning rate updates', async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, 'structuredClone')
+    Reflect.deleteProperty(Array.prototype, 'findLast')
+    Reflect.deleteProperty(Array.prototype, 'findLastIndex')
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined })
+  })
+  await page.goto('/login')
+  await button(page, 'Admin').tap()
+  await expect(page.getByText('Operations overview', { exact: true })).toBeVisible()
+  await page.goto('/admin/rates')
+  await page.locator('[name=Buy]').first().fill('101.25')
+  await button(page, 'Save unsaved rates').tap()
+  await button(page, 'Rate History').tap()
+  await expect(page.locator('tbody')).toContainText('101.25')
+  await page.goto('/admin/support')
+  await expect(page.getByText('Conversations', { exact: true })).toBeVisible()
+})

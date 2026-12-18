@@ -1,4 +1,14 @@
-# SSTT Phase 1.1 pre-release audit · 18 December 2026
+# SSTT client creation and sign-in · 18 December 2026
+
+The previous summary generated unrelated examples after saving. Reproduced login rejection with the displayed password and success with the entered password. The [updated form](screens/phase11-client-create-390.png) now generates credentials before submission on request. The summary reveals only unchanged generated values. Typed values remain masked. Reload clears the in-memory password and PIN, with practice sign-in available through the profile list. See the [updated walkthrough](add-on-requirements.md).
+
+- [Policy and service tests](../src/domain/credentials.test.ts) cover the eight-character minimum, exact matches, spaces, leading zeroes, rejected duplicates, resets and first login. [Browser tests](../tests/credentials.spec.ts) cover confirmation edits, clipboard paste, simulated silent autofill, long passwords, regeneration safeguards, repeated submission, sign-out and recovery. A separate simulated storage failure produced no success or client record. Retry saved one account.
+- Chromium exercised the complete generated-credential workflow at 320, 360, 375, 390, 412, 430, 768, 1024 and 1440 px using locally served HTTP and HTTPS test origins. An additional Edge check covered silent autofill, first login and recovery. No physical phone, native password manager or deployed service was tested.
+- Final run passed TypeScript, ESLint, 29 Vitest tests, 52 Playwright tests and the production build. Vite completed in 5.38 seconds. All credentials and workflows are demonstration-only.
+
+---
+
+# Earlier SSTT Phase 1.1 pre-release audit · 18 December 2026
 
 **Scope** · Review against `82a9669` and the Phase 1.1 master prompt. The Downloads copy of the prompt matched the pasted version. The exact corrected PDF was unavailable. The available 17 December two-page specification and the master prompt both contain the AED wording used by the app, allowing for line wrapping. Comparison against the corrected PDF is still pending. See the [requirement map and walkthrough](add-on-requirements.md).
 

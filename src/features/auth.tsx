@@ -17,10 +17,14 @@ import { api, Field, Form, Modal, useApp, useTask, Waves } from '../app/ui'
 import { policy } from '../domain/addons'
 import { developerCredit } from '../app/branding'
 import logo from '../assets/sstt.jpeg'
-import { check, faq, hoursText } from '../domain/model'
+import { faq, hoursText } from '../domain/model'
+import { credentialIssues, passwordHint, passwordIssue } from '../domain/credentials'
 const login = z.object({
   username: z.string().trim().min(1, 'Enter your issued username.'),
-  password: z.string().min(1, 'Enter your demo password.'),
+  password: z.string().superRefine((value, ctx) => {
+    const issue = passwordIssue(value)
+    if (issue) ctx.addIssue({ code: 'custom', message: issue })
+  }),
 })
 export function Secret({ pin = false, first = false }: { pin?: boolean; first?: boolean }) {
   const has = pin ? api.auth.hasCustomPin() : api.auth.hasPassword()
@@ -30,26 +34,29 @@ export function Secret({ pin = false, first = false }: { pin?: boolean; first?: 
   return (
     <Form
       key={version}
+      validate={(f) => credentialIssues(f, pin)}
       done={() => setVersion((v) => v + 1)}
       label={pin ? 'Save PIN' : 'Change password and sign out'}
       success={pin ? 'Quick unlock enabled' : 'Password changed. Sign in again.'}
       save={(f) => {
-        check(f.next === f.confirm, 'Confirmation does not match.')
-        if (first && changePin) check(f.newPin === f.confirmPin, 'PIN confirmation does not match.')
         return pin
           ? api.auth.pin(f.next, f.current)
           : api.auth.password(f.next, f.current, first && changePin ? f.newPin : undefined)
       }}
     >
       <p>
-        {pin ? 'Choose exactly four digits.' : 'Use at least eight characters.'} Use fictional values only.
-        Saved in this tab’s memory until reload.
+        {pin ? 'Choose exactly four digits.' : passwordHint} Use fictional values only. Saved in this tab’s
+        memory until reload.
       </p>
       {!first && has && (
-        <Field name="current" type="password" label={'Current ' + (pin ? 'PIN' : 'password')} />
+        <Field
+          name="current"
+          type={pin ? 'pin' : 'password'}
+          label={'Current ' + (pin ? 'PIN' : 'password')}
+        />
       )}
-      <Field name="next" type="password" label={'New ' + (pin ? 'PIN' : 'password')} />
-      <Field name="confirm" type="password" label={'Confirm ' + (pin ? 'PIN' : 'password')} />
+      <Field name="next" type={pin ? 'pin' : 'password'} label={'New ' + (pin ? 'PIN' : 'password')} />
+      <Field name="confirm" type={pin ? 'pin' : 'password'} label={'Confirm ' + (pin ? 'PIN' : 'password')} />
       {first && (
         <>
           <h2>{issued ? 'Change PIN' : 'Quick unlock'}</h2>
@@ -65,8 +72,8 @@ export function Secret({ pin = false, first = false }: { pin?: boolean; first?: 
           )}
           {changePin && (
             <>
-              <Field name="newPin" type="password" label="New PIN" />
-              <Field name="confirmPin" type="password" label="Confirm PIN" />
+              <Field name="newPin" type="pin" label="New PIN" />
+              <Field name="confirmPin" type="pin" label="Confirm PIN" />
             </>
           )}
           <small>
@@ -120,8 +127,8 @@ function Unlock() {
     }
   }
   return (
-    <Form label="Unlock" success="" save={(f) => unlock(f.pin)}>
-      <Field ref={input} name="pin" label="Four-digit PIN" type="password" />
+    <Form validate={credentialIssues} label="Unlock" success="" save={(f) => unlock(f.pin)}>
+      <Field ref={input} name="pin" label="Four-digit PIN" type="pin" />
       {!api.auth.hasCustomPin() && (
         <>
           <small>
@@ -145,9 +152,12 @@ export function Auth() {
   const [show, toggle] = useState(false),
     [modal, set] = useState(''),
     [practice, showPractice] = useState('')
-  const { run, error, busy } = useTask()
+  const { run, error, busy, clearError } = useTask()
   const {
     register,
+    setFocus,
+    setValue,
+    clearErrors,
     handleSubmit,
     formState: { errors },
   } = useForm({ resolver: zodResolver(login) })
@@ -167,6 +177,25 @@ export function Auth() {
     void run(async () => {
       await api.auth.enter(id, password)
     }, '')
+  }
+  function chooseProfile(id: string) {
+    const profile = d.clients.find((x) => x.id === id)
+    if (!profile?.passwordSet || profile.locked) return enter(id)
+    set('')
+    toggle(false)
+    clearErrors()
+    clearError()
+    setValue('username', id)
+    setValue('password', '')
+    showPractice('')
+    if (api.auth.needsPractice(id)) {
+      void run(
+        () =>
+          showPractice('Practice sign-in · ' + id + ' · One-time password ' + api.auth.practicePassword(id)),
+        '',
+      )
+    }
+    requestAnimationFrame(() => setFocus('password'))
   }
   const content = (
     <main className={s ? 'login auth-step' : 'login'}>
@@ -200,21 +229,40 @@ export function Auth() {
               <form
                 className="stack"
                 noValidate
-                onSubmit={handleSubmit((v) => enter(v.username, v.password))}
+                onInput={clearError}
+                onSubmit={(event) => {
+                  // Some password managers fill the DOM without dispatching input events.
+                  const values = new FormData(event.currentTarget)
+                  setValue('username', String(values.get('username') ?? ''))
+                  setValue('password', String(values.get('password') ?? ''))
+                  void handleSubmit((v) => enter(v.username, v.password))(event)
+                }}
               >
                 <label>
                   Username
-                  <input {...register('username')} placeholder="Enter your username" autoComplete="off" />
+                  <input
+                    {...register('username')}
+                    placeholder="Enter your username"
+                    autoComplete="username"
+                    aria-invalid={!!errors.username}
+                    aria-describedby={errors.username ? 'username-error' : undefined}
+                  />
                 </label>
-                {errors.username && <span role="alert">{errors.username.message}</span>}
+                {errors.username && (
+                  <span role="alert" id="username-error">
+                    {errors.username.message}
+                  </span>
+                )}
                 <label>
                   Password
-                  <span className="input">
+                  <span className="input secret-input">
                     <input
                       {...register('password')}
                       aria-label="Password"
                       type={show ? 'text' : 'password'}
-                      autoComplete="off"
+                      autoComplete="current-password"
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? 'password-error' : undefined}
                       placeholder="Enter your password"
                     />
                     <button
@@ -227,7 +275,11 @@ export function Auth() {
                     </button>
                   </span>
                 </label>
-                {errors.password && <span role="alert">{errors.password.message}</span>}
+                {errors.password && (
+                  <span role="alert" id="password-error">
+                    {errors.password.message}
+                  </span>
+                )}
                 {practice && <small role="status">{practice}</small>}
                 {error}
                 <button className="primary" disabled={busy}>
@@ -238,7 +290,7 @@ export function Auth() {
                 <span className="demo">Demo Mode</span>
               </div>
               <div className="pair">
-                <button onClick={() => enter('CL-101')}>
+                <button onClick={() => chooseProfile('CL-101')}>
                   <UserRound />
                   Client
                 </button>
@@ -273,25 +325,7 @@ export function Auth() {
             </>
           ) : (
             d.clients.map((x) => (
-              <button
-                key={x.id}
-                className="row full"
-                onClick={() => {
-                  if (!x.locked && api.auth.needsPractice(x.id)) {
-                    set('')
-                    void run(
-                      () =>
-                        showPractice(
-                          'Practice sign-in · ' +
-                            x.id +
-                            ' · One-time password ' +
-                            api.auth.practicePassword(x.id),
-                        ),
-                      '',
-                    )
-                  } else enter(x.id)
-                }}
-              >
+              <button key={x.id} className="row full" onClick={() => chooseProfile(x.id)}>
                 {x.name}
                 <small>
                   {x.locked

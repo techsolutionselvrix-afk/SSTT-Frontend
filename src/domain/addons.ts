@@ -35,9 +35,14 @@ export function ist(iso: string) {
 export function tokenStatus(t: Token) {
   if (t.used) return t.events?.some((e) => e.action === 'Used by Admin') ? 'Used by Admin' : 'Consumed'
   if (t.order) return 'Reserved'
+  if (t.returned) return 'Returned'
   return t.pool === policy.savedPool ? 'Open' : 'Routed'
 }
-export const available = (t: Token) => tokenStatus(t) === 'Open'
+export const available = (t: Token) =>
+  !t.deleted &&
+  !t.returned &&
+  tokenStatus(t) === 'Open' &&
+  !t.events?.some((e) => e.action === 'Reserved' || e.action === 'Consumed' || e.action === 'Used by Admin')
 export function recordToken(t: Token, event: TokenEvent) {
   t.version = (t.version ?? 0) + 1
   ;(t.events ??= []).push(event)
@@ -47,7 +52,10 @@ export function migrate(d: Data) {
   d.schema = 2
   d.attendance ??= []
   d.history ??= []
+  for (const p of d.products) p.stock ??= 'In stock'
+  const assigned = new Set(d.orders.map((o) => o.token))
   for (const t of d.tokens) {
+    if (!t.order && !t.used && assigned.has(t.id)) t.returned = true
     t.version ??= 0
     t.events ??= []
   }

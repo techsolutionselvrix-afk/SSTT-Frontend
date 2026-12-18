@@ -1,4 +1,4 @@
-import { type Product, type Data, sides, stamp, validate, uid, check } from './model'
+import { type Product, type Data, sides, cloneDemo, stamp, validate, uid, check } from './model'
 import { instant, policy } from './addons'
 
 export type SellingRate = Readonly<{ base: number; precision: number; name: string; unit: string }>
@@ -24,6 +24,7 @@ function sameProduct(a: Product, b: Product) {
     a.unit === b.unit &&
     a.flow === b.flow &&
     a.state === b.state &&
+    a.stock === b.stock &&
     a.note === b.note &&
     a.precision === b.precision &&
     sides.every((side) => {
@@ -55,6 +56,7 @@ export function applyProducts(d: Data, edits: Product[], now: number) {
     validate(p)
     const index = products.findIndex((x) => x.id === p.id)
     const old = products[index]
+    check(!old?.deleted && !p.deleted, 'Product unavailable. Check the Trash Bin.')
     check((old?.revision ?? 0) === p.revision, 'Duplicate identifier or stale product. Reopen the editor.')
     check(
       old
@@ -65,7 +67,9 @@ export function applyProducts(d: Data, edits: Product[], now: number) {
     if (old && sameProduct(old, p)) continue
     if (old && old.state !== 'Draft' && normalized(old) !== normalized(p)) changed.push(p.id)
     const next = {
-      ...structuredClone(p),
+      ...cloneDemo(p),
+      reviewRequired: old?.reviewRequired,
+      restored: old?.restored,
       revision: p.revision + 1,
       at: stamp(d.settings),
     }
@@ -74,7 +78,7 @@ export function applyProducts(d: Data, edits: Product[], now: number) {
   }
   if (changed.length) {
     const rates = Object.fromEntries(
-      products.filter((p) => p.state !== 'Draft').map((p) => [p.id, sellingRate(p)]),
+      products.filter((p) => !p.deleted && p.state !== 'Draft').map((p) => [p.id, sellingRate(p)]),
     )
     d.history.unshift({
       version: 1,
